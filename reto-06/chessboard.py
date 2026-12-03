@@ -57,7 +57,7 @@ class Tablero:
         """
         # Convertimos la letra de la columna (A-H) a un número (0-7)
         # ord('A') da el código ASCII de 'A'
-        # Si es 'e', ord('e') - ord('A') da 4 (porque E es la 5ª letra, índice 4)
+        # Si es 'e', upper() la convierte en 'E': ord('E') - ord('A') da 4
         columna = ord(coordenada[0].upper()) - ord('A')
         
         # Convertimos el número de fila (1-8) a índice (7-0)
@@ -66,10 +66,11 @@ class Tablero:
         
         return fila, columna
 
-    def validar_movimiento(self, origen, destino):
+    def validar_movimiento(self, origen, destino, mostrar_errores=True):
         """
         Valida si el movimiento es legal según las reglas del ajedrez
         Para cada tipo de pieza, llamamos a su función específica de validación
+        mostrar_errores=False permite consultar amenazas sin imprimir errores.
         """
         # Convertir coordenadas de notación ajedrez a índices de matriz
         fila_o, col_o = self.convertir_coordenadas(origen)
@@ -80,21 +81,21 @@ class Tablero:
         
         # Validar según el tipo de pieza (usamos .upper() para verificar sin importar color)
         if pieza.upper() == 'P':  # Si es un Peón
-            return self.validar_peon(fila_o, col_o, fila_d, col_d, pieza)
+            return self.validar_peon(fila_o, col_o, fila_d, col_d, pieza, mostrar_errores)
         elif pieza.upper() == 'T':  # Si es una Torre
-            return self.validar_torre(fila_o, col_o, fila_d, col_d, pieza)
+            return self.validar_torre(fila_o, col_o, fila_d, col_d, pieza, mostrar_errores)
         elif pieza.upper() == 'C':  # Si es un Caballo
-            return self.validar_caballo(fila_o, col_o, fila_d, col_d, pieza)
+            return self.validar_caballo(fila_o, col_o, fila_d, col_d, pieza, mostrar_errores)
         elif pieza.upper() == 'A':  # Si es un Alfil
-            return self.validar_alfil(fila_o, col_o, fila_d, col_d, pieza)
+            return self.validar_alfil(fila_o, col_o, fila_d, col_d, pieza, mostrar_errores)
         elif pieza.upper() == 'Q':  # Si es una Reina
-            return self.validar_reina(fila_o, col_o, fila_d, col_d, pieza)
+            return self.validar_reina(fila_o, col_o, fila_d, col_d, pieza, mostrar_errores)
         elif pieza.upper() == 'K':  # Si es un Rey
-            return self.validar_rey(fila_o, col_o, fila_d, col_d, pieza)
+            return self.validar_rey(fila_o, col_o, fila_d, col_d, pieza, mostrar_errores)
         
         return True
 
-    def validar_peon(self, fila_o, col_o, fila_d, col_d, pieza):
+    def validar_peon(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de peón
         
@@ -102,7 +103,7 @@ class Tablero:
         - Movimiento normal: 1 casilla hacia adelante (2 casillas si está en posición inicial)
         - Solo puede moverse hacia adelante, no hacia atrás
         - Captura: solo en diagonal, 1 casilla
-        - Los peones blancos bajan (incrementan fila), los negros suben (decrementan fila)
+        - Los blancos disminuyen el índice de fila; los negros lo incrementan
         """
         # Obtener la pieza que hay en la casilla destino
         pieza_destino = self.tablero[fila_d][col_d]
@@ -112,25 +113,33 @@ class Tablero:
             if pieza_destino == ".":
                 # El peón no puede cambiar de columna sin capturar
                 if col_o != col_d:
-                    print("Error: Peón no puede moverse diagonalmente (sin capturar)")
+                    if mostrar_errores:
+                        print("Error: Peón no puede moverse diagonalmente (sin capturar)")
                     return False
                 
-                # Si está en la fila inicial (fila 6 = posición 7 en el tablero mostrado)
+                # Fila inicial: índice 6, fila 2 del tablero mostrado
                 if fila_o == 6:
                     # Puede moverse 1 o 2 casillas: a fila 5 o 4
                     if fila_d not in [4, 5]:
-                        print("Error: Peón puede moverse 1 o 2 casillas")
+                        if mostrar_errores:
+                            print("Error: Peón puede moverse 1 o 2 casillas")
+                        return False
+                    if fila_d == 4 and self.tablero[5][col_o] != ".":
+                        if mostrar_errores:
+                            print("Error: Hay una pieza en el camino del peón")
                         return False
                 else:  # Si ya se ha movido antes
                     # Solo puede moverse 1 casilla hacia adelante
                     if fila_d != fila_o - 1:
-                        print("Error: Peón solo puede moverse 1 casilla")
+                        if mostrar_errores:
+                            print("Error: Peón solo puede moverse 1 casilla")
                         return False
             else:  # Si hay una pieza en destino, es captura
                 # La captura debe ser diagonal (1 columna a izquierda o derecha)
                 # y solo 1 fila hacia adelante
                 if abs(col_d - col_o) != 1 or fila_d != fila_o - 1:
-                    print("Error: Peón solo captura 1 casilla diagonalmente")
+                    if mostrar_errores:
+                        print("Error: Peón solo captura 1 casilla diagonalmente")
                     return False
         
         else:  # Peón negro (minúscula 'p')
@@ -138,30 +147,52 @@ class Tablero:
             if pieza_destino == ".":
                 # El peón no puede cambiar de columna sin capturar
                 if col_o != col_d:
-                    print("Error: Peón no puede moverse diagonalmente (sin capturar)")
+                    if mostrar_errores:
+                        print("Error: Peón no puede moverse diagonalmente (sin capturar)")
                     return False
                 
-                # Si está en la fila inicial (fila 1 = posición 2 en el tablero mostrado)
+                # Fila inicial: índice 1, fila 7 del tablero mostrado
                 if fila_o == 1:
                     # Puede moverse 1 o 2 casillas: a fila 2 o 3
                     if fila_d not in [2, 3]:
-                        print("Error: Peón puede moverse 1 o 2 casillas")
+                        if mostrar_errores:
+                            print("Error: Peón puede moverse 1 o 2 casillas")
+                        return False
+                    if fila_d == 3 and self.tablero[2][col_o] != ".":
+                        if mostrar_errores:
+                            print("Error: Hay una pieza en el camino del peón")
                         return False
                 else:  # Si ya se ha movido antes
                     # Solo puede moverse 1 casilla hacia adelante (incrementar fila)
                     if fila_d != fila_o + 1:
-                        print("Error: Peón solo puede moverse 1 casilla")
+                        if mostrar_errores:
+                            print("Error: Peón solo puede moverse 1 casilla")
                         return False
             else:  # Si hay una pieza en destino, es captura
                 # La captura debe ser diagonal (1 columna a izquierda o derecha)
                 # y solo 1 fila hacia adelante
                 if abs(col_d - col_o) != 1 or fila_d != fila_o + 1:
-                    print("Error: Peón solo captura 1 casilla diagonalmente")
+                    if mostrar_errores:
+                        print("Error: Peón solo captura 1 casilla diagonalmente")
                     return False
         
         return True
 
-    def validar_torre(self, fila_o, col_o, fila_d, col_d, pieza):
+    def camino_despejado(self, fila_o, col_o, fila_d, col_d):
+        """Comprueba las casillas entre origen y destino, sin incluirlas."""
+        # Cada paso es -1, 0 o 1 para avanzar hacia el destino.
+        paso_fila = (fila_d > fila_o) - (fila_d < fila_o)
+        paso_col = (col_d > col_o) - (col_d < col_o)
+        fila, col = fila_o + paso_fila, col_o + paso_col
+
+        while (fila, col) != (fila_d, col_d):
+            if self.tablero[fila][col] != ".":
+                return False
+            fila += paso_fila
+            col += paso_col
+        return True
+
+    def validar_torre(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de torre
         
@@ -171,13 +202,18 @@ class Tablero:
         # Torre se mueve en línea recta: misma fila O misma columna
         # Si fila_o == fila_d → movimiento horizontal
         # Si col_o == col_d → movimiento vertical
-        if fila_o == fila_d or col_o == col_d:
-            return True
+        if (fila_o == fila_d or col_o == col_d) and (fila_o, col_o) != (fila_d, col_d):
+            if self.camino_despejado(fila_o, col_o, fila_d, col_d):
+                return True
+            if mostrar_errores:
+                print("Error: Hay una pieza en el camino")
+            return False
         else:
-            print("Error: Torre debe moverse en línea recta (horizontal o vertical)")
+            if mostrar_errores:
+                print("Error: Torre debe moverse en línea recta (horizontal o vertical)")
             return False
 
-    def validar_caballo(self, fila_o, col_o, fila_d, col_d, pieza):
+    def validar_caballo(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de caballo
         
@@ -197,10 +233,11 @@ class Tablero:
            (distancia_filas == 1 and distancia_columnas == 2):
             return True
         else:
-            print("Error: Caballo debe moverse en forma de L (2+1 o 1+2)")
+            if mostrar_errores:
+                print("Error: Caballo debe moverse en forma de L (2+1 o 1+2)")
             return False
 
-    def validar_alfil(self, fila_o, col_o, fila_d, col_d, pieza):
+    def validar_alfil(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de alfil
         
@@ -215,12 +252,17 @@ class Tablero:
         # 1. La distancia de filas es igual a la distancia de columnas (diagonal pura)
         # 2. Se mueve al menos 1 casilla (distancia_filas > 0)
         if distancia_filas == distancia_columnas and distancia_filas > 0:
-            return True
+            if self.camino_despejado(fila_o, col_o, fila_d, col_d):
+                return True
+            if mostrar_errores:
+                print("Error: Hay una pieza en el camino")
+            return False
         else:
-            print("Error: Alfil debe moverse en diagonal")
+            if mostrar_errores:
+                print("Error: Alfil debe moverse en diagonal")
             return False
 
-    def validar_reina(self, fila_o, col_o, fila_d, col_d, pieza):
+    def validar_reina(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de reina
         
@@ -231,17 +273,21 @@ class Tablero:
         distancia_filas = abs(fila_d - fila_o)
         distancia_columnas = abs(col_d - col_o)
         
-        # Movimiento de torre: línea recta (horizontal o vertical)
-        if fila_o == fila_d or col_o == col_d:
-            return True
-        # Movimiento de alfil: diagonal (distancia de filas = distancia de columnas)
-        elif distancia_filas == distancia_columnas:
-            return True
+        # La reina puede avanzar en línea recta o diagonal, sin saltar piezas.
+        if (distancia_filas or distancia_columnas) and (
+            fila_o == fila_d or col_o == col_d or distancia_filas == distancia_columnas
+        ):
+            if self.camino_despejado(fila_o, col_o, fila_d, col_d):
+                return True
+            if mostrar_errores:
+                print("Error: Hay una pieza en el camino")
+            return False
         else:
-            print("Error: Reina debe moverse en línea recta o diagonal")
+            if mostrar_errores:
+                print("Error: Reina debe moverse en línea recta o diagonal")
             return False
 
-    def validar_rey(self, fila_o, col_o, fila_d, col_d, pieza):
+    def validar_rey(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de rey
         
@@ -259,7 +305,8 @@ class Tablero:
         if distancia_filas <= 1 and distancia_columnas <= 1 and (distancia_filas + distancia_columnas) > 0:
             return True
         else:
-            print("Error: Rey debe moverse máximo 1 casilla")
+            if mostrar_errores:
+                print("Error: Rey debe moverse máximo 1 casilla")
             return False
 
     def es_pieza_contraria(self, origen, destino):
@@ -363,6 +410,13 @@ class Tablero:
                 # Si es del mismo color que el defensor, ignorar (no es enemigo)
                 if pieza_es_blanca == defensor_es_blanco:
                     continue
+
+                # El peón amenaza en diagonal, incluso si la casilla está vacía.
+                if pieza_atacante.upper() == 'P':
+                    direccion = -1 if pieza_es_blanca else 1
+                    if fila == fila_atacante + direccion and abs(col - col_atacante) == 1:
+                        return True
+                    continue
                 
                 # Convertir posiciones de índices a notación de ajedrez para validar el movimiento
                 # Por ejemplo: fila=0, col=0 → 'a8'
@@ -375,16 +429,8 @@ class Tablero:
                 fila_num_dest = 8 - fila
                 destino = f"{col_letra_dest}{fila_num_dest}"
                 
-                # Guardar la pieza que hay actualmente en destino
-                # porque vamos a simular un movimiento
-                pieza_destino_original = self.tablero[fila][col]
-                
-                # Verificar si esta pieza enemiga puede atacar la casilla
-                # Usamos validar_movimiento para saber si el movimiento es legal
-                if self.validar_movimiento(origen, destino):
-                    # Restauramos la pieza original en destino
-                    self.tablero[fila][col] = pieza_destino_original
-                    # Si llegamos aquí, la casilla está bajo amenaza
+                # La validación comprueba el movimiento sin modificar el tablero.
+                if self.validar_movimiento(origen, destino, mostrar_errores=False):
                     return True
         
         # Si ninguna pieza enemiga puede atacar, la casilla está segura
@@ -474,98 +520,15 @@ class Tablero:
         return True
 
 if __name__ == "__main__":
-    # Crear un nuevo tablero de ajedrez
     tablero = Tablero()
-    
-    # Mostrar encabezado de FASE 7
-    print("=" * 60)
-    print("FASE 7: DETECTAR JAQUE")
-    print("=" * 60)
-    
-    # Mostrar el tablero inicial
+    print("Ejemplo: captura y jaque con la reina")
     tablero.mostrar()
-    
-    # ==================================================================
-    # PRUEBA 1: Jaque simple con Torre (movimiento vertical)
-    # ==================================================================
-    print("\n" + "=" * 60)
-    print("PRUEBA 1: Jaque con Torre (ataque vertical)")
-    print("=" * 60)
-    
-    print("\n1. Torre blanca: a1 → a7")
-    tablero.mover_pieza("a1", "a7")
-    tablero.mostrar()
-    
-    print("\n2. Caballo negro: b8 → c6")
-    tablero.mover_pieza("b8", "c6")
-    tablero.mostrar()
-    
-    print("\n3. Torre blanca: a7 → e7 (ataque horizontal hacia el rey)")
-    tablero.mover_pieza("a7", "e7")
-    tablero.mostrar()
-    
-    # ==================================================================
-    # PRUEBA 2: Jaque con Alfil (movimiento diagonal)
-    # ==================================================================
-    print("\n" + "=" * 60)
-    print("PRUEBA 2: Jaque con Alfil (ataque diagonal)")
-    print("=" * 60)
-    
-    print("\n1. Alfil blanco: c1 → d2")
-    tablero.mover_pieza("c1", "d2")
-    tablero.mostrar()
-    
-    print("\n2. Peón negro: d7 → d5")
-    tablero.mover_pieza("d7", "d5")
-    tablero.mostrar()
-    
-    print("\n3. Alfil blanco: d2 → e3")
-    tablero.mover_pieza("d2", "e3")
-    tablero.mostrar()
-    
-    print("\n4. Peón negro: e7 → e6")
-    tablero.mover_pieza("e7", "e6")
-    tablero.mostrar()
-    
-    print("\n5. Alfil blanco: e3 → b6 (ataque diagonal)")
-    tablero.mover_pieza("e3", "b6")
-    tablero.mostrar()
-    
-    # ==================================================================
-    # PRUEBA 3: Jaque con Reina (pieza más poderosa)
-    # ==================================================================
-    print("\n" + "=" * 60)
-    print("PRUEBA 3: Jaque con Reina")
-    print("=" * 60)
-    
-    print("\n1. Reina blanca: d1 → d6")
-    tablero.mover_pieza("d1", "d6")
-    tablero.mostrar()
-    
-    # ==================================================================
-    # PRUEBA 4: Verificación automática de jaque después de movimiento
-    # ==================================================================
-    print("\n" + "=" * 60)
-    print("PRUEBA 4: Verificación automática después de movimiento")
-    print("=" * 60)
-    
-    print("\n1. Peón negro: g7 → g5")
-    tablero.mover_pieza("g7", "g5")
-    tablero.mostrar()
-    
-    print("\n2. Reina blanca: d6 → e7 (ataque hacia el rey negro)")
-    tablero.mover_pieza("d6", "e7")
-    tablero.mostrar()
-    
-    # ==================================================================
-    # RESUMEN FINAL
-    # ==================================================================
-    print("\n" + "=" * 60)
-    print("FASE 7 COMPLETADA ✅ - DETECCIÓN DE JAQUE FUNCIONA")
-    print("=" * 60)
-    
-    print("\nResumen de Jaque:")
-    print("✓ Detecta jaque de Torre (vertical/horizontal)")
-    print("✓ Detecta jaque de Alfil (diagonal)")
-    print("✓ Detecta jaque de Reina (combinado)")
-    print("✓ Muestra advertencia automáticamente")
+
+    # Abrimos el camino de la reina y preparamos una captura en f7.
+    for origen, destino in [("e2", "e4"), ("e7", "e5"), ("d1", "h5"),
+                            ("b8", "c6"), ("h5", "f7")]:
+        print(f"\nMovimiento: {origen} → {destino}")
+        if not tablero.mover_pieza(origen, destino):
+            print("No se pudo completar el ejemplo.")
+            break
+        tablero.mostrar()
