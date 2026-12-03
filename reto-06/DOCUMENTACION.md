@@ -19,7 +19,7 @@ La clase principal que representa el tablero de ajedrez y todas sus funcionalida
 - `self.filas`: Número de filas (8)
 - `self.columnas`: Número de columnas (8)
 - `self.turno`: Color al que le corresponde jugar (`"blanco"` o `"negro"`)
-- `self.partida_terminada`: Indica si se ha detectado jaque mate
+- `self.partida_terminada`: Indica si la partida terminó por jaque mate o ahogado
 - `self.casilla_al_paso`: Casilla que acaba de atravesar un peón al avanzar dos
   posiciones, o `None` si no existe esa oportunidad
 - `self.derechos_enroque`: Registra si cada rey y sus torres originales
@@ -259,6 +259,21 @@ Un color inválido o un rey ausente producen un `ValueError`.
 La búsqueda incluye la captura al paso y los movimientos que llevan a
 coronación.
 
+### 5. `detectar_ahogado(color)`
+
+Hay **ahogado** cuando al jugador que debe mover no le queda ningún movimiento
+legal y su rey **no** está en jaque. La partida termina en tablas: no gana
+ningún jugador.
+
+Por ejemplo, con rey negro en `a8`, reina blanca en `c7` y rey blanco en `c6`,
+el rey negro no está amenazado, pero sus casillas de salida sí lo están. Si
+las negras no tienen otra pieza que puedan mover, es ahogado.
+
+Este método comprueba que exista el rey, verifica que no esté en jaque y busca
+movimientos legales de todas sus piezas. Al igual que `detectar_jaque_mate`,
+utiliza `_tiene_movimientos_legales` y no modifica el tablero ni el turno.
+Una captura al paso disponible también cuenta como movimiento legal.
+
 ---
 
 ## Función Principal: mover_pieza
@@ -305,8 +320,8 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
        return False
    ```
 
-5. **Comprobar el rey propio y el destino**: si falta el rey propio, no
-   se puede verificar su seguridad. Tampoco se permite capturar al rey contrario.
+5. **Comprobar los reyes y el destino**: si falta alguno de los reyes, no se
+   puede evaluar la partida. Tampoco se permite capturar al rey contrario.
 
 6. **Validar el movimiento según las reglas**:
    ```python
@@ -349,7 +364,7 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
        print(f"✓ ¡Pieza capturada! {pieza_capturada}")
    ```
 
-10. **Detectar jaque o jaque mate después del movimiento**:
+10. **Detectar jaque, jaque mate o ahogado después del movimiento**:
    ```python
    if self.detectar_jaque(self.turno):
        if self.detectar_jaque_mate(self.turno):
@@ -357,6 +372,9 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
            print(f"⚠️  ¡JAQUE MATE! Gana el jugador {color}")
        else:
            print(f"⚠️  ¡JAQUE! Rey {self.turno} bajo amenaza")
+   elif self.detectar_ahogado(self.turno):
+       self.partida_terminada = True
+       print("🤝 ¡TABLAS POR AHOGADO!")
    ```
 
 **Retorno**:
@@ -414,6 +432,7 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Validación de movimientos para 6 tipos de piezas
 - ✓ Detección de jaque automática
 - ✓ Detección inicial de jaque mate
+- ✓ Tablas por ahogado
 - ✓ Captura de piezas
 - ✓ Coronación de peones
 - ✓ Enroque corto y largo
@@ -422,4 +441,4 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan las tablas por ahogado ni una interfaz interactiva.
+implementan una interfaz interactiva ni otras tablas como las de repetición.

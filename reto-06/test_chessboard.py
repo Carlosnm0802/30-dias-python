@@ -243,6 +243,102 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         self.assertFalse(self.tablero.detectar_jaque("negro"))
         self.assertFalse(self.tablero.detectar_jaque_mate("negro"))
 
+    def test_detectar_ahogado_para_ambos_colores_sin_alterar_partida(self):
+        for piezas, color in [
+            ({"a8": "k", "c7": "Q", "c6": "K"}, "negro"),
+            ({"a1": "K", "c2": "q", "c3": "k"}, "blanco"),
+        ]:
+            with self.subTest(color=color):
+                self.tablero = Tablero()
+                self.tablero_vacio()
+                for casilla, pieza in piezas.items():
+                    self.colocar(casilla, pieza)
+                self.tablero.turno = color
+                estado = [fila[:] for fila in self.tablero.tablero]
+                derechos = {lado: datos.copy() for lado, datos in self.tablero.derechos_enroque.items()}
+                salida = io.StringIO()
+                with contextlib.redirect_stdout(salida):
+                    self.assertTrue(self.tablero.detectar_ahogado(color))
+                self.assertEqual(self.tablero.tablero, estado)
+                self.assertEqual(self.tablero.turno, color)
+                self.assertEqual(self.tablero.derechos_enroque, derechos)
+                self.assertFalse(self.tablero.partida_terminada)
+                self.assertEqual(salida.getvalue(), "")
+
+    def test_ahogado_no_es_jaque_mate_y_viceversa(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"a8": "k", "c7": "Q", "c6": "K"}.items():
+            self.colocar(casilla, pieza)
+        self.assertTrue(self.tablero.detectar_ahogado("negro"))
+        self.assertFalse(self.tablero.detectar_jaque_mate("negro"))
+        self.colocar("c7", ".")
+        self.colocar("b7", "Q")
+        self.assertTrue(self.tablero.detectar_jaque_mate("negro"))
+        self.assertFalse(self.tablero.detectar_ahogado("negro"))
+
+    def test_ahogado_requiere_que_ninguna_pieza_pueda_moverse(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"a8": "k", "c7": "Q", "c6": "K", "h7": "p"}.items():
+            self.colocar(casilla, pieza)
+        self.assertFalse(self.tablero.detectar_ahogado("negro"))
+        self.colocar("h7", ".")
+        self.assertTrue(self.tablero.detectar_ahogado("negro"))
+        self.colocar("c7", ".")
+        self.assertFalse(self.tablero.detectar_ahogado("negro"))
+
+    def test_movimiento_que_causa_ahogado_termina_la_partida(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"a8": "k", "c6": "K", "d7": "Q"}.items():
+            self.colocar(casilla, pieza)
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            self.assertTrue(self.tablero.mover_pieza("d7", "c7"))
+        self.assertIn("AHOGADO", salida.getvalue())
+        self.assertTrue(self.tablero.partida_terminada)
+        self.assertEqual(self.tablero.turno, "negro")
+        estado = [fila[:] for fila in self.tablero.tablero]
+        with contextlib.redirect_stdout(salida):
+            self.assertFalse(self.tablero.mover_pieza("a8", "a7"))
+        self.assertEqual(self.tablero.tablero, estado)
+        self.assertEqual(self.tablero.turno, "negro")
+        self.assertNotIn("terminó por jaque mate", salida.getvalue())
+
+    def test_captura_al_paso_puede_evitar_ahogado(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"a1": "K", "b5": "P", "c3": "k", "c2": "q",
+                               "b6": "c", "a7": "p"}.items():
+            self.colocar(casilla, pieza)
+        self.tablero.turno = "negro"
+        self.assertTrue(self.tablero.mover_pieza("a7", "a5"))
+        self.assertFalse(self.tablero.detectar_jaque("blanco"))
+        casilla_al_paso = self.tablero.casilla_al_paso
+        self.assertFalse(self.tablero.detectar_ahogado("blanco"))
+        self.assertEqual(self.tablero.casilla_al_paso, casilla_al_paso)
+        self.tablero.casilla_al_paso = None
+        self.assertTrue(self.tablero.detectar_ahogado("blanco"))
+        self.tablero.casilla_al_paso = casilla_al_paso
+        self.assertFalse(self.tablero.partida_terminada)
+        self.assertTrue(self.tablero.mover_pieza("b5", "a6"))
+
+    def test_ahogado_requiere_color_y_rey_validos(self):
+        with self.assertRaises(ValueError):
+            self.tablero.detectar_ahogado("azul")
+        self.tablero_vacio()
+        with self.assertRaises(ValueError):
+            self.tablero.detectar_ahogado("blanco")
+
+    def test_movimiento_no_se_confirma_si_falta_el_rey_rival(self):
+        self.tablero_vacio()
+        self.colocar("a1", "K")
+        self.colocar("b2", "P")
+        estado = [fila[:] for fila in self.tablero.tablero]
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            self.assertFalse(self.tablero.mover_pieza("b2", "b3"))
+        self.assertIn("No se encontró el rey negro", salida.getvalue())
+        self.assertEqual(self.tablero.tablero, estado)
+        self.assertEqual(self.tablero.turno, "blanco")
+
     def test_otra_pieza_puede_evitar_mate_capturando_o_bloqueando(self):
         for piezas, defensa in [
             ({"a1": "K", "a2": "T", "b1": "T", "b2": "P", "c2": "A",

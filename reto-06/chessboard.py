@@ -559,16 +559,15 @@ class Tablero:
                 self.tablero[fila_o][col_torre] = torre
                 self.tablero[fila_o][col_torre_destino] = casilla_torre_destino
 
-    def detectar_jaque_mate(self, color):
-        """Comprueba si un rey en jaque carece de movimientos para salvarse."""
+    def _validar_color_y_rey(self, color):
         if color not in ('blanco', 'negro'):
             raise ValueError("El color debe ser 'blanco' o 'negro'")
         if self.obtener_posicion_rey(color) is None:
             raise ValueError(f"No se encontró el rey {color}")
-        if not self.detectar_jaque(color):
-            return False
 
-        # Revisamos todas las piezas del defensor, no solo el rey.
+    def _tiene_movimientos_legales(self, color):
+        """Busca una jugada que no deje al rey en jaque, sin modificar la partida."""
+        # Revisamos todas las piezas, no solo el rey.
         for fila_o in range(8):
             for col_o in range(8):
                 pieza = self.tablero[fila_o][col_o]
@@ -587,8 +586,18 @@ class Tablero:
                         if not self._movimiento_deja_rey_en_jaque(
                             fila_o, col_o, fila_d, col_d, color
                         ):
-                            return False
-        return True
+                            return True
+        return False
+
+    def detectar_jaque_mate(self, color):
+        """Comprueba si un rey en jaque carece de movimientos para salvarse."""
+        self._validar_color_y_rey(color)
+        return self.detectar_jaque(color) and not self._tiene_movimientos_legales(color)
+
+    def detectar_ahogado(self, color):
+        """Comprueba si el jugador no está en jaque y no tiene jugadas legales."""
+        self._validar_color_y_rey(color)
+        return not self.detectar_jaque(color) and not self._tiene_movimientos_legales(color)
 
     def mover_pieza(self, origen, destino, promocion=None):
         """
@@ -603,10 +612,10 @@ class Tablero:
         3. Verifica que no intente capturar una pieza propia
         4. Valida el movimiento según las reglas del ajedrez
         5. Comprueba que el movimiento no deje al rey propio en jaque
-        6. Realiza el movimiento, cambia el turno y detecta jaque o jaque mate
+        6. Realiza el movimiento, cambia el turno y comprueba jaque, mate o ahogado
         """
         if self.partida_terminada:
-            print("Error: La partida terminó por jaque mate")
+            print("Error: La partida ya terminó")
             return False
 
         # Convertir coordenadas de notación ajedrez a índices de matriz
@@ -629,6 +638,11 @@ class Tablero:
         # Sin rey propio no podemos comprobar si el movimiento lo deja a salvo.
         if self.obtener_posicion_rey(color) is None:
             print(f"Error: No se encontró el rey {color}")
+            return False
+
+        color_rival = 'negro' if color == 'blanco' else 'blanco'
+        if self.obtener_posicion_rey(color_rival) is None:
+            print(f"Error: No se encontró el rey {color_rival}")
             return False
         
         # Verificar si intenta capturar una pieza propia (error)
@@ -719,6 +733,9 @@ class Tablero:
                 print(f"⚠️  ¡JAQUE MATE! Gana el jugador {color}")
             else:
                 print(f"⚠️  ¡JAQUE! Rey {self.turno} bajo amenaza")
+        elif self.detectar_ahogado(self.turno):
+            self.partida_terminada = True
+            print("🤝 ¡TABLAS POR AHOGADO!")
         
         return True
 
