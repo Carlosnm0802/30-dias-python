@@ -20,6 +20,8 @@ La clase principal que representa el tablero de ajedrez y todas sus funcionalida
 - `self.columnas`: Número de columnas (8)
 - `self.turno`: Color al que le corresponde jugar (`"blanco"` o `"negro"`)
 - `self.partida_terminada`: Indica si se ha detectado jaque mate
+- `self.casilla_al_paso`: Casilla que acaba de atravesar un peón al avanzar dos
+  posiciones, o `None` si no existe esa oportunidad
 
 #### Inicialización:
 ```python
@@ -27,6 +29,7 @@ def __init__(self):
     self.tablero = [["." for _ in range(8)] for _ in range(8)]  # Crear tablero vacío
     self.turno = "blanco"  # Las blancas juegan primero
     self.partida_terminada = False
+    self.casilla_al_paso = None
     self.inicializar_piezas()  # Colocar todas las piezas en posición inicial
 ```
 
@@ -78,6 +81,17 @@ puede atacar una casilla no es un movimiento real del jugador.
 - Negro: incrementa fila (fila_o + 1, fila_o + 2)
 
 Si avanza dos casillas, la casilla intermedia también debe estar vacía.
+
+**Captura al paso**: si un peón rival avanza dos casillas y termina junto al
+nuestro, podemos capturarlo en el turno inmediatamente siguiente. Por ejemplo:
+
+1. Un peón blanco está en `e5`.
+2. El peón negro avanza de `d7` a `d5`.
+3. El blanco puede ir de `e5` a `d6`, la casilla que atravesó el negro.
+4. Se retira el peón negro de `d5`, aunque el blanco termina en `d6`.
+
+La oportunidad desaparece si se hace otra jugada válida. Un intento inválido no
+la elimina porque el turno todavía no ha cambiado.
 
 ---
 
@@ -214,9 +228,9 @@ Si encuentra uno que proteja al rey, devuelve `False`. Si no encuentra ninguno,
 devuelve `True`. Las pruebas son temporales: no modifican el tablero ni el turno.
 Un color inválido o un rey ausente producen un `ValueError`.
 
-La búsqueda usa únicamente los movimientos implementados en este proyecto:
-no contempla la captura al paso ni la coronación. Por tanto, en posiciones
-que dependen de esas reglas el resultado de jaque mate puede ser incorrecto.
+La búsqueda incluye la captura al paso. La coronación todavía no está
+implementada, por lo que las posiciones que dependen de ella pueden evaluarse
+incorrectamente.
 
 ---
 
@@ -278,9 +292,10 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
        return False
    ```
 
-   El método temporal guarda ambas casillas, prueba el movimiento y comprueba
-   el jaque. Después las restaura, incluso si ocurre un error durante la
-   comprobación. Si el rey queda en jaque, se devuelve `False`.
+   El método temporal guarda las casillas afectadas, prueba el movimiento y
+   comprueba el jaque. En una captura al paso, también retira temporalmente el
+   peón situado al lado. Después restaura todo, incluso si ocurre un error.
+   Si el rey queda en jaque, se devuelve `False`.
 
 8. **Confirmar el movimiento y cambiar el turno**:
    ```python
@@ -289,6 +304,9 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
    self.turno = 'negro' if color == 'blanco' else 'blanco'
    ```
    El turno cambia solo después de una jugada válida, también si hubo captura.
+   En la captura al paso también se retira el peón de la casilla contigua.
+   Se actualiza `casilla_al_paso` con la casilla intermedia de un avance de dos
+   posiciones, o con `None` para cualquier otra jugada válida.
 
 9. **Mostrar captura si ocurrió**:
    ```python
@@ -367,5 +385,5 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan las tablas por ahogado ni reglas especiales como el enroque, la
-captura al paso y la coronación.
+implementan las tablas por ahogado ni reglas especiales como el enroque y la
+coronación.

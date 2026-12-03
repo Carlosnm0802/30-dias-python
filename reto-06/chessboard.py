@@ -11,6 +11,7 @@ class Tablero:
         self.columnas = 8     # Almacenamos el número de columnas
         self.turno = "blanco"  # En ajedrez, las blancas juegan primero.
         self.partida_terminada = False
+        self.casilla_al_paso = None  # Casilla que acaba de atravesar un peón.
         self.inicializar_piezas()  # Llamamos a la función que coloca todas las piezas en su posición inicial
     
     def mostrar(self):
@@ -97,6 +98,21 @@ class Tablero:
         
         return True
 
+    def _es_captura_al_paso(self, fila_o, col_o, fila_d, col_d):
+        """Comprueba la captura especial sin modificar el tablero."""
+        pieza = self.tablero[fila_o][col_o]
+        if pieza not in ('P', 'p'):
+            return False
+        direccion = -1 if pieza == 'P' else 1
+        peon_rival = 'p' if pieza == 'P' else 'P'
+        return (
+            (fila_d, col_d) == self.casilla_al_paso
+            and self.tablero[fila_d][col_d] == "."
+            and fila_d == fila_o + direccion
+            and abs(col_d - col_o) == 1
+            and self.tablero[fila_o][col_d] == peon_rival
+        )
+
     def validar_peon(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de peón
@@ -109,6 +125,10 @@ class Tablero:
         """
         # Obtener la pieza que hay en la casilla destino
         pieza_destino = self.tablero[fila_d][col_d]
+
+        # La captura al paso es la única captura diagonal hacia una casilla vacía.
+        if self._es_captura_al_paso(fila_o, col_o, fila_d, col_d):
+            return True
         
         if pieza == 'P':  # Peón blanco (mayúscula)
             # Si la casilla destino está vacía, es movimiento normal (sin captura)
@@ -466,13 +486,19 @@ class Tablero:
         """Prueba un movimiento y restaura el tablero antes de devolver el resultado."""
         pieza = self.tablero[fila_o][col_o]
         pieza_destino = self.tablero[fila_d][col_d]
+        captura_al_paso = self._es_captura_al_paso(fila_o, col_o, fila_d, col_d)
+        peon_capturado = self.tablero[fila_o][col_d]
         self.tablero[fila_d][col_d] = pieza
         self.tablero[fila_o][col_o] = "."
+        if captura_al_paso:
+            self.tablero[fila_o][col_d] = "."
         try:
             return self.detectar_jaque(color)
         finally:
             self.tablero[fila_o][col_o] = pieza
             self.tablero[fila_d][col_d] = pieza_destino
+            if captura_al_paso:
+                self.tablero[fila_o][col_d] = peon_capturado
 
     def detectar_jaque_mate(self, color):
         """Comprueba si un rey en jaque carece de movimientos para salvarse."""
@@ -564,15 +590,26 @@ class Tablero:
             return False
 
         # Como el rey está a salvo, confirmamos el movimiento.
-        pieza_capturada = self.tablero[fila_d][col_d]
+        captura_al_paso = self._es_captura_al_paso(fila_o, col_o, fila_d, col_d)
+        if captura_al_paso:
+            pieza_capturada = self.tablero[fila_o][col_d]
+            self.tablero[fila_o][col_d] = "."
+        else:
+            pieza_capturada = self.tablero[fila_d][col_d]
         self.tablero[fila_d][col_d] = pieza
         self.tablero[fila_o][col_o] = "."
+        # La oportunidad solo dura hasta el siguiente movimiento válido.
+        if pieza.upper() == 'P' and abs(fila_d - fila_o) == 2:
+            self.casilla_al_paso = ((fila_o + fila_d) // 2, col_o)
+        else:
+            self.casilla_al_paso = None
         # Solo después de un movimiento válido juega el otro color.
         self.turno = 'negro' if color == 'blanco' else 'blanco'
         
         # Si se capturó una pieza, mostrarlo
         if pieza_capturada != ".":
-            print(f"✓ ¡Pieza capturada! {pieza_capturada} en {destino}")
+            casilla_capturada = f"{chr(ord('a') + col_d)}{8 - fila_o}" if captura_al_paso else destino
+            print(f"✓ ¡Pieza capturada! {pieza_capturada} en {casilla_capturada}")
         
         # El siguiente turno pertenece al rey que podría estar amenazado.
         if self.detectar_jaque(self.turno):

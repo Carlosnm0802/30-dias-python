@@ -266,6 +266,85 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.tablero.detectar_jaque_mate("blanco")
 
+    def test_captura_al_paso_para_ambos_colores(self):
+        casos = [
+            ([("e2", "e4"), ("a7", "a6"), ("e4", "e5"), ("d7", "d5")],
+             "e5", "d6", "d5", "P", "p"),
+            ([("a2", "a3"), ("d7", "d5"), ("a3", "a4"), ("d5", "d4"),
+              ("e2", "e4")], "d4", "e3", "e4", "p", "P"),
+        ]
+        for movimientos, origen, destino, capturado, pieza, rival in casos:
+            with self.subTest(pieza=pieza):
+                self.tablero = Tablero()
+                for inicio, fin in movimientos:
+                    self.assertTrue(self.tablero.mover_pieza(inicio, fin))
+                salida = io.StringIO()
+                with contextlib.redirect_stdout(salida):
+                    self.assertTrue(self.tablero.mover_pieza(origen, destino))
+                fila, col = self.tablero.convertir_coordenadas(destino)
+                self.assertEqual(self.tablero.tablero[fila][col], pieza)
+                for casilla in (origen, capturado):
+                    fila, col = self.tablero.convertir_coordenadas(casilla)
+                    self.assertEqual(self.tablero.tablero[fila][col], ".")
+                self.assertIn(f"capturada! {rival} en {capturado}", salida.getvalue())
+
+    def test_captura_al_paso_solo_en_el_turno_inmediato(self):
+        for origen, destino in [("e2", "e4"), ("a7", "a6"),
+                                ("e4", "e5"), ("d7", "d5")]:
+            self.assertTrue(self.tablero.mover_pieza(origen, destino))
+        self.assertFalse(self.tablero.mover_pieza("a1", "a3"))
+        self.assertTrue(self.tablero.mover_pieza("a2", "a3"))
+        self.assertTrue(self.tablero.mover_pieza("g8", "f6"))
+        estado = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("e5", "d6"))
+        self.assertEqual(self.tablero.tablero, estado)
+
+    def test_intento_invalido_no_pierde_la_captura_al_paso(self):
+        for origen, destino in [("e2", "e4"), ("a7", "a6"),
+                                ("e4", "e5"), ("d7", "d5")]:
+            self.assertTrue(self.tablero.mover_pieza(origen, destino))
+        self.assertFalse(self.tablero.mover_pieza("a1", "a3"))
+        self.assertTrue(self.tablero.mover_pieza("e5", "d6"))
+
+    def test_no_hay_captura_al_paso_si_el_peon_solo_avanza_una_casilla(self):
+        for origen, destino in [("e2", "e4"), ("d7", "d6"),
+                                ("e4", "e5"), ("d6", "d5")]:
+            self.assertTrue(self.tablero.mover_pieza(origen, destino))
+        estado = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("e5", "d6"))
+        self.assertEqual(self.tablero.tablero, estado)
+
+    def test_captura_al_paso_no_puede_descubrir_jaque(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e5": "K", "f5": "P", "g7": "p",
+                               "h5": "t", "a8": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.tablero.turno = "negro"
+        self.assertTrue(self.tablero.mover_pieza("g7", "g5"))
+        estado = [fila[:] for fila in self.tablero.tablero]
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            self.assertFalse(self.tablero.mover_pieza("f5", "g6"))
+        self.assertIn("rey en jaque", salida.getvalue())
+        self.assertEqual(self.tablero.tablero, estado)
+        self.assertEqual(self.tablero.turno, "blanco")
+
+    def test_captura_al_paso_puede_evitar_jaque_mate(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e4": "K", "e5": "P", "d3": "P", "e3": "P",
+                               "f3": "P", "d4": "P", "f4": "P", "f5": "P",
+                               "a8": "k", "d8": "t", "d7": "p"}.items():
+            self.colocar(casilla, pieza)
+        self.tablero.turno = "negro"
+        self.assertTrue(self.tablero.mover_pieza("d7", "d5"))
+        self.assertTrue(self.tablero.detectar_jaque("blanco"))
+        estado = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.detectar_jaque_mate("blanco"))
+        self.assertEqual(self.tablero.tablero, estado)
+        self.assertFalse(self.tablero.partida_terminada)
+        self.assertTrue(self.tablero.mover_pieza("e5", "d6"))
+        self.assertFalse(self.tablero.detectar_jaque("blanco"))
+
 
 if __name__ == "__main__":
     unittest.main()
