@@ -1,4 +1,4 @@
-# Documentación del Tablero de Ajedrez - FASE 7: DETECTAR JAQUE
+# Documentación del Tablero de Ajedrez - FASE 9: JAQUE MATE
 
 ## 📋 Índice
 1. [Estructura General](#estructura-general)
@@ -18,11 +18,18 @@ La clase principal que representa el tablero de ajedrez y todas sus funcionalida
 - `self.tablero`: Matriz 8x8 que contiene todas las piezas
 - `self.filas`: Número de filas (8)
 - `self.columnas`: Número de columnas (8)
+- `self.turno`: Color al que le corresponde jugar (`"blanco"` o `"negro"`)
+- `self.partida_terminada`: Indica si se ha detectado jaque mate
+- `self.casilla_al_paso`: Casilla que acaba de atravesar un peón al avanzar dos
+  posiciones, o `None` si no existe esa oportunidad
 
 #### Inicialización:
 ```python
 def __init__(self):
     self.tablero = [["." for _ in range(8)] for _ in range(8)]  # Crear tablero vacío
+    self.turno = "blanco"  # Las blancas juegan primero
+    self.partida_terminada = False
+    self.casilla_al_paso = None
     self.inicializar_piezas()  # Colocar todas las piezas en posición inicial
 ```
 
@@ -54,6 +61,9 @@ Filas: 1→7, 2→6, 3→5, 4→4, 5→3, 6→2, 7→1, 8→0
 2. Obtiene la pieza en origen
 3. Llama a la función específica según el tipo de pieza
 
+Al comprobar amenazas se usa `mostrar_errores=False`: probar si una pieza
+puede atacar una casilla no es un movimiento real del jugador.
+
 ---
 
 ### 3. `validar_peon(fila_o, col_o, fila_d, col_d, pieza)`
@@ -70,6 +80,19 @@ Filas: 1→7, 2→6, 3→5, 4→4, 5→3, 6→2, 7→1, 8→0
 - Blanco: decrece fila (fila_o - 1, fila_o - 2)
 - Negro: incrementa fila (fila_o + 1, fila_o + 2)
 
+Si avanza dos casillas, la casilla intermedia también debe estar vacía.
+
+**Captura al paso**: si un peón rival avanza dos casillas y termina junto al
+nuestro, podemos capturarlo en el turno inmediatamente siguiente. Por ejemplo:
+
+1. Un peón blanco está en `e5`.
+2. El peón negro avanza de `d7` a `d5`.
+3. El blanco puede ir de `e5` a `d6`, la casilla que atravesó el negro.
+4. Se retira el peón negro de `d5`, aunque el blanco termina en `d6`.
+
+La oportunidad desaparece si se hace otra jugada válida. Un intento inválido no
+la elimina porque el turno todavía no ha cambiado.
+
 ---
 
 ### 4. `validar_torre(fila_o, col_o, fila_d, col_d, pieza)`
@@ -81,6 +104,8 @@ fila_o == fila_d  → Movimiento horizontal (misma fila)
 O
 col_o == col_d    → Movimiento vertical (misma columna)
 ```
+
+Después se comprueba que las casillas intermedias estén vacías.
 
 ---
 
@@ -106,6 +131,8 @@ Y
 distancia > 0
 ```
 
+También se comprueba que no haya piezas en el camino.
+
 ---
 
 ### 7. `validar_reina(fila_o, col_o, fila_d, col_d, pieza)`
@@ -117,6 +144,8 @@ Puede moverse como Torre: fila_o == fila_d OR col_o == col_d
 O
 Puede moverse como Alfil: distancia_filas == distancia_columnas
 ```
+
+La reina tampoco puede atravesar otras piezas.
 
 ---
 
@@ -164,11 +193,12 @@ La última condición asegura que se mueva al menos a 1 casilla (no puede quedar
 1. Recorre todas las casillas del tablero
 2. Para cada pieza enemiga encontrada:
    - Convierte posiciones a notación de ajedrez
-   - Simula el movimiento usando `validar_movimiento()`
+   - Comprueba el movimiento usando `validar_movimiento()`, sin mover la pieza
+   - Para los peones comprueba el ataque diagonal incluso si la casilla está vacía
    - Si el movimiento es válido, la casilla está bajo amenaza
 3. Retorna True si está bajo amenaza, False si está segura
 
-**Nota**: Esta función no verifica obstáculos entre casillas (eso se hace en las funciones de validación).
+Las validaciones de torre, alfil y reina comprueban los obstáculos.
 
 ---
 
@@ -188,6 +218,20 @@ if tablero.detectar_jaque('negro'):
     print("⚠️ ¡JAQUE! Rey negro bajo amenaza")
 ```
 
+### 4. `detectar_jaque_mate(color)`
+
+Primero comprueba si el rey está en jaque. Si no lo está, no hay jaque
+mate, aunque el jugador no tenga movimientos (eso sería ahogado).
+
+Si está en jaque, prueba los movimientos de **todas** las piezas de ese color.
+Si encuentra uno que proteja al rey, devuelve `False`. Si no encuentra ninguno,
+devuelve `True`. Las pruebas son temporales: no modifican el tablero ni el turno.
+Un color inválido o un rey ausente producen un `ValueError`.
+
+La búsqueda incluye la captura al paso. La coronación todavía no está
+implementada, por lo que las posiciones que dependen de ella pueden evaluarse
+incorrectamente.
+
 ---
 
 ## Función Principal: mover_pieza
@@ -200,6 +244,8 @@ if tablero.detectar_jaque('negro'):
 - `destino`: Coordenadas en notación de ajedrez (ej: "e4")
 
 **Proceso paso a paso**:
+
+Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
 
 1. **Convertir coordenadas**:
    ```python
@@ -214,37 +260,68 @@ if tablero.detectar_jaque('negro'):
        return False
    ```
 
-3. **Verificar que no capture pieza propia**:
+3. **Comprobar el turno**:
+   ```python
+   color = 'blanco' if pieza.isupper() else 'negro'
+   if color != self.turno:
+       print(f"Error: Es el turno del jugador {self.turno}")
+       return False
+   ```
+   Si se intenta mover una pieza del otro color, el tablero y el turno no cambian.
+
+4. **Verificar que no capture pieza propia**:
    ```python
    if self.es_pieza_propia(origen, destino):
        print("Error: No puedes capturar una pieza propia")
        return False
    ```
 
-4. **Validar el movimiento según las reglas**:
+5. **Comprobar el rey propio y el destino**: si falta el rey propio, no
+   se puede verificar su seguridad. Tampoco se permite capturar al rey contrario.
+
+6. **Validar el movimiento según las reglas**:
    ```python
    if not self.validar_movimiento(origen, destino):
        return False
    ```
 
-5. **Realizar el movimiento**:
+7. **Probar el movimiento y revisar el rey propio**:
    ```python
-   pieza_capturada = self.tablero[fila_d][col_d]
-   self.tablero[fila_d][col_d] = pieza
-   self.tablero[fila_o][col_o] = "."
+   if self._movimiento_deja_rey_en_jaque(fila_o, col_o, fila_d, col_d, color):
+       print("Error: El movimiento deja a tu rey en jaque")
+       return False
    ```
 
-6. **Mostrar captura si ocurrió**:
+   El método temporal guarda las casillas afectadas, prueba el movimiento y
+   comprueba el jaque. En una captura al paso, también retira temporalmente el
+   peón situado al lado. Después restaura todo, incluso si ocurre un error.
+   Si el rey queda en jaque, se devuelve `False`.
+
+8. **Confirmar el movimiento y cambiar el turno**:
+   ```python
+   self.tablero[fila_d][col_d] = pieza
+   self.tablero[fila_o][col_o] = "."
+   self.turno = 'negro' if color == 'blanco' else 'blanco'
+   ```
+   El turno cambia solo después de una jugada válida, también si hubo captura.
+   En la captura al paso también se retira el peón de la casilla contigua.
+   Se actualiza `casilla_al_paso` con la casilla intermedia de un avance de dos
+   posiciones, o con `None` para cualquier otra jugada válida.
+
+9. **Mostrar captura si ocurrió**:
    ```python
    if pieza_capturada != ".":
        print(f"✓ ¡Pieza capturada! {pieza_capturada}")
    ```
 
-7. **Detectar jaque después del movimiento**:
+10. **Detectar jaque o jaque mate después del movimiento**:
    ```python
-   if pieza.isupper():  # Pieza blanca se movió
-       if self.detectar_jaque('negro'):
-           print("⚠️ ¡JAQUE! Rey negro bajo amenaza")
+   if self.detectar_jaque(self.turno):
+       if self.detectar_jaque_mate(self.turno):
+           self.partida_terminada = True
+           print(f"⚠️  ¡JAQUE MATE! Gana el jugador {color}")
+       else:
+           print(f"⚠️  ¡JAQUE! Rey {self.turno} bajo amenaza")
    ```
 
 **Retorno**:
@@ -258,44 +335,11 @@ if tablero.detectar_jaque('negro'):
 ### Ejemplo: Torre blanca de a1 a a7
 
 ```
-1. Llamar: tablero.mover_pieza("a1", "a7")
-   ↓
-2. Convertir coordenadas:
-   origen: a1 → (7, 0)
-   destino: a7 → (1, 0)
-   ↓
-3. Verificar que hay pieza en a1
-   tablero[7][0] = 'T' ✓
-   ↓
-4. Obtener pieza: 'T' (Torre blanca)
-   ↓
-5. Verificar que no es pieza propia
-   tablero[1][0] = 'p' (peón negro) → Es contraria ✓
-   ↓
-6. Validar movimiento de Torre:
-   validar_torre(7, 0, 1, 0, 'T')
-   → ¿fila_o == fila_d? 7 == 1? NO
-   → ¿col_o == col_d? 0 == 0? SÍ ✓
-   → Es línea recta vertical → VÁLIDO
-   ↓
-7. Realizar movimiento:
-   tablero[1][0] = 'T'  (colocar Torre en destino)
-   tablero[7][0] = '.'  (vaciar origen)
-   ↓
-8. Mostrar captura:
-   "✓ ¡Pieza capturada! p en a7"
-   ↓
-9. Detectar jaque:
-   detectar_jaque('negro')
-   → obtener_posicion_rey('negro') → (0, 4)  Rey en e8
-   → esta_bajo_amenaza(0, 4, 'negro')
-   → Verifica si alguna pieza blanca puede atacar e8
-   → Torre en a7 puede atacar? validar_movimiento("a7", "e8")?
-   → ¿col_o == col_d? NO (0 != 4)
-   → ¿fila_o == fila_d? NO (1 != 0)
-   → NO PUEDE ATACAR (aún)
-   ↓
-10. Retornar True (movimiento exitoso)
+1. Llamar: tablero.mover_pieza("a1", "a7") en el tablero inicial.
+2. Las coordenadas se convierten en (7, 0) y (1, 0).
+3. La torre se mueve en línea recta, pero hay un peón en a2.
+4. camino_despejado encuentra el peón y devuelve False.
+5. Se muestra un error y el tablero no cambia.
 ```
 
 ---
@@ -325,15 +369,21 @@ if tablero.detectar_jaque('negro'):
 - Filas: 8(0) → 1(7)
 
 ✅ **Jaque**: El rey está siendo atacado por una pieza enemiga
-✅ **Próxima fase**: Jaque Mate (rey sin escape posible)
+✅ **Próxima fase**: Interfaz interactiva
 
 ---
 
 ## Resumen del Código
 
-Este sistema implementa un completo detector de jaque para un tablero de ajedrez con:
+Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Validación de movimientos para 6 tipos de piezas
 - ✓ Detección de jaque automática
+- ✓ Detección inicial de jaque mate
 - ✓ Captura de piezas
+- ✓ Turnos alternados entre blancas y negras
 - ✓ Visualización del tablero
 - ✓ Mensajes de error descriptivos
+
+Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
+implementan las tablas por ahogado ni reglas especiales como el enroque y la
+coronación.
