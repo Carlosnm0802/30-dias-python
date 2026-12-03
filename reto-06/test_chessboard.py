@@ -1,7 +1,12 @@
 import contextlib
 import io
+from pathlib import Path
+import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
+import chessboard
 from chessboard import Tablero
 
 
@@ -702,6 +707,101 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
                                 ("h7", "h8"), ("e2", "e1")]:
             self.assertTrue(self.tablero.mover_pieza(origen, destino))
         self.assertFalse(self.tablero.mover_pieza("e8", "g8"))
+
+
+class PruebasDeInterfaz(unittest.TestCase):
+    def test_coordenadas_validas_y_fuera_del_tablero(self):
+        tablero = Tablero()
+        self.assertEqual(tablero.convertir_coordenadas("a8"), (0, 0))
+        self.assertEqual(tablero.convertir_coordenadas("H1"), (7, 7))
+        for coordenada in ("", "a", "a0", "a9", "i2", "a10", "11", "a１", " e2", None, 12):
+            with self.subTest(coordenada=coordenada):
+                with self.assertRaises(ValueError):
+                    tablero.convertir_coordenadas(coordenada)
+
+    def test_movimiento_con_coordenadas_invalidas_no_cambia_la_partida(self):
+        tablero = Tablero()
+        estado = [fila[:] for fila in tablero.tablero]
+        for origen, destino in [("i2", "e4"), ("e2", "a9"), ("a10", "a3"), ("", "e4")]:
+            with self.subTest(origen=origen, destino=destino):
+                salida = io.StringIO()
+                with contextlib.redirect_stdout(salida):
+                    self.assertFalse(tablero.mover_pieza(origen, destino))
+                self.assertIn("Error", salida.getvalue())
+                self.assertEqual(tablero.tablero, estado)
+                self.assertEqual(tablero.turno, "blanco")
+
+    def ejecutar_juego(self, entrada, *argumentos):
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("chessboard.py")), *argumentos],
+            input=entrada, capture_output=True, text=True, timeout=10,
+        )
+
+    def test_juego_interactivo_rechaza_entrada_y_alterna_turnos(self):
+        resultado = self.ejecutar_juego("i2\ne4\ne2\ne4\ne7\ne5\nsalir\n")
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertIn("Error:", resultado.stdout)
+        self.assertIn("Turno: blanco", resultado.stdout)
+        self.assertIn("Turno: negro", resultado.stdout)
+        self.assertIn("Partida finalizada", resultado.stdout)
+        self.assertNotIn("Ejemplo:", resultado.stdout)
+        self.assertNotIn("Traceback", resultado.stderr)
+
+    def test_juego_termina_al_llegar_a_jaque_mate(self):
+        resultado = self.ejecutar_juego("f2\nf3\ne7\ne5\ng2\ng4\nd8\nh4\n")
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertIn("¡JAQUE MATE!", resultado.stdout)
+        self.assertNotIn("Ejemplo:", resultado.stdout)
+        self.assertNotIn("Partida interrumpida", resultado.stdout)
+
+    def test_salir_o_fin_de_entrada_no_causa_excepcion(self):
+        for entrada in ("salir\n", "e2\nsalir\n", ""):
+            with self.subTest(entrada=entrada):
+                resultado = self.ejecutar_juego(entrada)
+                self.assertEqual(resultado.returncode, 0, resultado.stderr)
+                self.assertNotIn("Traceback", resultado.stderr)
+
+    def test_interfaz_permite_elegir_pieza_al_coronar(self):
+        for eleccion, pieza_final in [("c", "C"), ("", "Q"), ("salir", None)]:
+            with self.subTest(eleccion=eleccion):
+                self.comprobar_coronacion_interactiva(eleccion, pieza_final)
+
+    def comprobar_coronacion_interactiva(self, eleccion, pieza_final):
+        tablero = Tablero()
+        tablero.tablero = [["." for _ in range(8)] for _ in range(8)]
+        for coordenada, pieza in [("a1", "K"), ("h7", "k"), ("b7", "P")]:
+            fila, col = tablero.convertir_coordenadas(coordenada)
+            tablero.tablero[fila][col] = pieza
+        salida = io.StringIO()
+        with patch.object(chessboard, "Tablero", return_value=tablero), \
+             patch("builtins.input", side_effect=["b7", "b8", "X", eleccion, "salir"]), \
+             contextlib.redirect_stdout(salida):
+            chessboard.jugar()
+        self.assertEqual(tablero.tablero[0][1], pieza_final or ".")
+        if pieza_final is None:
+            self.assertEqual(tablero.tablero[1][1], "P")
+            self.assertEqual(tablero.turno, "blanco")
+        self.assertIn("Error", salida.getvalue())
+
+    def test_interfaz_termina_por_ahogado(self):
+        tablero = Tablero()
+        tablero.tablero = [["." for _ in range(8)] for _ in range(8)]
+        for coordenada, pieza in [("a8", "k"), ("c6", "K"), ("d7", "Q")]:
+            fila, col = tablero.convertir_coordenadas(coordenada)
+            tablero.tablero[fila][col] = pieza
+        salida = io.StringIO()
+        with patch.object(chessboard, "Tablero", return_value=tablero), \
+             patch("builtins.input", side_effect=["d7", "c7"]), \
+             contextlib.redirect_stdout(salida):
+            chessboard.jugar()
+        self.assertTrue(tablero.partida_terminada)
+        self.assertIn("TABLAS POR AHOGADO", salida.getvalue())
+
+    def test_demostraciones_se_conservan_con_la_opcion_demo(self):
+        resultado = self.ejecutar_juego("", "--demo")
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertIn("¡JAQUE MATE!", resultado.stdout)
+        self.assertNotIn("No se pudo completar", resultado.stdout)
 
 
 if __name__ == "__main__":

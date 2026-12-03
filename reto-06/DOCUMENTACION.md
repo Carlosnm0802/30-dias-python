@@ -1,4 +1,29 @@
-# Documentación del Tablero de Ajedrez - FASE 9: JAQUE MATE
+# Documentación del Tablero de Ajedrez - Interfaz interactiva
+
+## Cómo jugar
+
+Desde la raíz del proyecto, ejecuta:
+
+```bash
+python3 reto-06/chessboard.py
+```
+
+Juegan dos personas en la misma terminal. El programa muestra el tablero y el
+color al que le toca; introduce primero la casilla de origen y después la de
+destino, por ejemplo `e2` y `e4`. Las coordenadas admiten mayúsculas o
+minúsculas, de `a1` a `h8`. Si una jugada no es válida, se explica el error y
+se conserva el turno. Escribe `salir` en cualquiera de las preguntas para
+terminar; también puedes interrumpir con Ctrl+C.
+
+Al llegar un peón al otro extremo, elige `Q` (reina), `T` (torre), `A` (alfil)
+o `C` (caballo). Pulsar Enter elige reina. La partida termina automáticamente
+si hay jaque mate o tablas por ahogado y se muestra la posición final.
+
+Los ejemplos originales se pueden ejecutar por separado:
+
+```bash
+python3 reto-06/chessboard.py --demo
+```
 
 ## 📋 Índice
 1. [Estructura General](#estructura-general)
@@ -41,6 +66,9 @@ def __init__(self):
 
 ### 1. `convertir_coordenadas(coordenada)`
 **Propósito**: Convertir notación de ajedrez (como "e2") a índices de matriz.
+Rechaza con `ValueError` las coordenadas que no tienen exactamente una letra
+de `A` a `H` y un número de `1` a `8`. `mover_pieza` muestra el error y
+devuelve `False` sin cambiar el tablero ni el turno.
 
 **Ejemplo**:
 - Entrada: "e2"
@@ -422,7 +450,7 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
 - Filas: 8(0) → 1(7)
 
 ✅ **Jaque**: El rey está siendo atacado por una pieza enemiga
-✅ **Próxima fase**: Interfaz interactiva
+✅ **Interfaz**: Dos personas juegan desde la terminal
 
 ---
 
@@ -438,7 +466,9 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Enroque corto y largo
 - ✓ Turnos alternados entre blancas y negras
 - ✓ Visualización del tablero
+- ✓ Interfaz interactiva en la terminal
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan una interfaz interactiva ni otras tablas como las de repetición.
+implementan otras tablas como las de repetición, la regla de los 50 movimientos
+o las de material insuficiente.

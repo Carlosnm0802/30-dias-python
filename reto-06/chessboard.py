@@ -1,3 +1,5 @@
+import argparse
+
 #Reto de hoy: Tablero de ajedrez
 # Esta clase representa un tablero de ajedrez con todas sus funcionalidades
 
@@ -62,6 +64,14 @@ class Tablero:
         Las columnas van de 0-7 (A-H)
         Las filas van de 0-7 (representando 8-1 en la pantalla)
         """
+        if (
+            not isinstance(coordenada, str)
+            or len(coordenada) != 2
+            or coordenada[0].upper() not in "ABCDEFGH"
+            or coordenada[1] not in "12345678"
+        ):
+            raise ValueError(f"Coordenada inválida: {coordenada!r}. Usa una casilla de a1 a h8")
+
         # Convertimos la letra de la columna (A-H) a un número (0-7)
         # ord('A') da el código ASCII de 'A'
         # Si es 'e', upper() la convierte en 'E': ord('E') - ord('A') da 4
@@ -618,10 +628,14 @@ class Tablero:
             print("Error: La partida ya terminó")
             return False
 
-        # Convertir coordenadas de notación ajedrez a índices de matriz
-        fila_o, col_o = self.convertir_coordenadas(origen)
-        fila_d, col_d = self.convertir_coordenadas(destino)
-        
+        # Convertir coordenadas y comunicar al jugador si están fuera del tablero.
+        try:
+            fila_o, col_o = self.convertir_coordenadas(origen)
+            fila_d, col_d = self.convertir_coordenadas(destino)
+        except ValueError as error:
+            print(f"Error: {error}")
+            return False
+
         # Verificar que haya una pieza en origen
         if self.tablero[fila_o][col_o] == ".":
             print(f"Error: No hay pieza en {origen}")
@@ -739,7 +753,64 @@ class Tablero:
         
         return True
 
-if __name__ == "__main__":
+def jugar():
+    """Permite que dos personas jueguen por turnos en la terminal."""
+    tablero = Tablero()
+    print("Ajedrez: introduce origen y destino, o escribe 'salir'.")
+
+    try:
+        while not tablero.partida_terminada:
+            print(f"\nTurno: {tablero.turno}")
+            tablero.mostrar()
+            origen = input("Origen (por ejemplo, e2): ").strip()
+            if origen.lower() == "salir":
+                print("Partida finalizada por el usuario.")
+                return
+            destino = input("Destino (por ejemplo, e4): ").strip()
+            if destino.lower() == "salir":
+                print("Partida finalizada por el usuario.")
+                return
+
+            try:
+                fila_o, col_o = tablero.convertir_coordenadas(origen)
+                fila_d, col_d = tablero.convertir_coordenadas(destino)
+            except ValueError as error:
+                print(f"Error: {error}")
+                continue
+
+            pieza = tablero.tablero[fila_o][col_o]
+            peon_del_turno = 'P' if tablero.turno == 'blanco' else 'p'
+            ultima_fila = 0 if tablero.turno == 'blanco' else 7
+            promocion = None
+            if (
+                pieza == peon_del_turno
+                and fila_d == ultima_fila
+                and not tablero.es_pieza_propia(origen, destino)
+                and tablero.tablero[fila_d][col_d].upper() != 'K'
+                and tablero.validar_movimiento(origen, destino, mostrar_errores=False)
+            ):
+                while True:
+                    eleccion = input("Coronar en Q, T, A o C [Q]: ").strip().upper()
+                    if eleccion == "SALIR":
+                        print("Partida finalizada por el usuario.")
+                        return
+                    if not eleccion:
+                        break
+                    if eleccion in ('Q', 'T', 'A', 'C'):
+                        promocion = eleccion
+                        break
+                    print("Error: Elige Q, T, A o C.")
+
+            tablero.mover_pieza(origen, destino, promocion)
+
+        # La última posición también se muestra cuando la partida termina.
+        tablero.mostrar()
+    except (EOFError, KeyboardInterrupt):
+        print("\nPartida interrumpida.")
+
+
+def ejecutar_demostraciones():
+    """Ejecuta los ejemplos preparados de jaque y jaque mate."""
     tablero = Tablero()
     print("Ejemplo: captura y jaque con la reina")
     tablero.mostrar()
@@ -752,7 +823,6 @@ if __name__ == "__main__":
             print("No se pudo completar el ejemplo.")
             break
         tablero.mostrar()
-
     # Una partida independiente muestra el jaque mate del loco.
     tablero = Tablero()
     print("\nEjemplo: jaque mate del loco")
@@ -763,3 +833,13 @@ if __name__ == "__main__":
             print("No se pudo completar el ejemplo.")
             break
         tablero.mostrar()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Juego de ajedrez en la terminal")
+    parser.add_argument("--demo", action="store_true", help="mostrar ejemplos preparados")
+    argumentos = parser.parse_args()
+    if argumentos.demo:
+        ejecutar_demostraciones()
+    else:
+        jugar()
