@@ -12,6 +12,10 @@ class Tablero:
         self.turno = "blanco"  # En ajedrez, las blancas juegan primero.
         self.partida_terminada = False
         self.casilla_al_paso = None  # Casilla que acaba de atravesar un peón.
+        self.derechos_enroque = {
+            "blanco": {"rey": True, "a": True, "h": True},
+            "negro": {"rey": True, "a": True, "h": True},
+        }
         self.inicializar_piezas()  # Llamamos a la función que coloca todas las piezas en su posición inicial
     
     def mostrar(self):
@@ -309,6 +313,35 @@ class Tablero:
                 print("Error: Reina debe moverse en línea recta o diagonal")
             return False
 
+    def _es_enroque(self, fila_o, col_o, fila_d, col_d):
+        pieza = self.tablero[fila_o][col_o]
+        return pieza in ('K', 'k') and fila_o == fila_d and abs(col_d - col_o) == 2
+
+    def _validar_enroque(self, fila_o, col_o, fila_d, col_d, pieza):
+        """Comprueba derechos, camino y seguridad del rey en el enroque."""
+        color = 'blanco' if pieza == 'K' else 'negro'
+        fila_inicial = 7 if color == 'blanco' else 0
+        lado = 'h' if col_d > col_o else 'a'
+        col_torre = 7 if lado == 'h' else 0
+        torre = 'T' if color == 'blanco' else 't'
+
+        if (fila_o, col_o, fila_d) != (fila_inicial, 4, fila_inicial):
+            return False
+        if not self.derechos_enroque[color]['rey'] or not self.derechos_enroque[color][lado]:
+            return False
+        if self.tablero[fila_inicial][col_torre] != torre:
+            return False
+        if not self.camino_despejado(fila_o, col_o, fila_inicial, col_torre):
+            return False
+        if self.esta_bajo_amenaza(fila_o, col_o, color):
+            return False
+
+        # La casilla intermedia se revisa con el rey fuera de su posición inicial.
+        col_intermedia = (col_o + col_d) // 2
+        if self._movimiento_deja_rey_en_jaque(fila_o, col_o, fila_o, col_intermedia, color):
+            return False
+        return not self._movimiento_deja_rey_en_jaque(fila_o, col_o, fila_d, col_d, color)
+
     def validar_rey(self, fila_o, col_o, fila_d, col_d, pieza, mostrar_errores=True):
         """
         Valida movimiento de rey
@@ -318,7 +351,14 @@ class Tablero:
         """
         distancia_filas = abs(fila_d - fila_o)
         distancia_columnas = abs(col_d - col_o)
-        
+
+        if self._es_enroque(fila_o, col_o, fila_d, col_d):
+            if self._validar_enroque(fila_o, col_o, fila_d, col_d, pieza):
+                return True
+            if mostrar_errores:
+                print("Error: No se puede realizar el enroque")
+            return False
+
         # El rey se mueve máximo 1 casilla en cualquier dirección
         # Condiciones:
         # - distancia_filas <= 1: se mueve máximo 1 fila
@@ -439,6 +479,14 @@ class Tablero:
                     if fila == fila_atacante + direccion and abs(col - col_atacante) == 1:
                         return True
                     continue
+
+                # El enroque es un movimiento especial, no un ataque del rey.
+                if pieza_atacante.upper() == 'K':
+                    distancia_filas = abs(fila - fila_atacante)
+                    distancia_columnas = abs(col - col_atacante)
+                    if max(distancia_filas, distancia_columnas) == 1:
+                        return True
+                    continue
                 
                 # Convertir posiciones de índices a notación de ajedrez para validar el movimiento
                 # Por ejemplo: fila=0, col=0 → 'a8'
@@ -488,10 +536,18 @@ class Tablero:
         pieza_destino = self.tablero[fila_d][col_d]
         captura_al_paso = self._es_captura_al_paso(fila_o, col_o, fila_d, col_d)
         peon_capturado = self.tablero[fila_o][col_d]
+        enroque = self._es_enroque(fila_o, col_o, fila_d, col_d)
+        col_torre = 7 if col_d > col_o else 0
+        col_torre_destino = (col_o + col_d) // 2
+        torre = self.tablero[fila_o][col_torre]
+        casilla_torre_destino = self.tablero[fila_o][col_torre_destino]
         self.tablero[fila_d][col_d] = pieza
         self.tablero[fila_o][col_o] = "."
         if captura_al_paso:
             self.tablero[fila_o][col_d] = "."
+        if enroque:
+            self.tablero[fila_o][col_torre_destino] = torre
+            self.tablero[fila_o][col_torre] = "."
         try:
             return self.detectar_jaque(color)
         finally:
@@ -499,6 +555,9 @@ class Tablero:
             self.tablero[fila_d][col_d] = pieza_destino
             if captura_al_paso:
                 self.tablero[fila_o][col_d] = peon_capturado
+            if enroque:
+                self.tablero[fila_o][col_torre] = torre
+                self.tablero[fila_o][col_torre_destino] = casilla_torre_destino
 
     def detectar_jaque_mate(self, color):
         """Comprueba si un rey en jaque carece de movimientos para salvarse."""
@@ -608,6 +667,7 @@ class Tablero:
 
         # Como el rey está a salvo, confirmamos el movimiento.
         captura_al_paso = self._es_captura_al_paso(fila_o, col_o, fila_d, col_d)
+        enroque = self._es_enroque(fila_o, col_o, fila_d, col_d)
         if captura_al_paso:
             pieza_capturada = self.tablero[fila_o][col_d]
             self.tablero[fila_o][col_d] = "."
@@ -615,6 +675,26 @@ class Tablero:
             pieza_capturada = self.tablero[fila_d][col_d]
         self.tablero[fila_d][col_d] = pieza_final
         self.tablero[fila_o][col_o] = "."
+        if enroque:
+            col_torre = 7 if col_d > col_o else 0
+            col_torre_destino = (col_o + col_d) // 2
+            self.tablero[fila_o][col_torre_destino] = self.tablero[fila_o][col_torre]
+            self.tablero[fila_o][col_torre] = "."
+
+        # Los derechos no vuelven aunque el rey o la torre regresen a su casilla.
+        if pieza.upper() == 'K':
+            self.derechos_enroque[color]['rey'] = False
+            if enroque:
+                self.derechos_enroque[color]['h' if col_d > col_o else 'a'] = False
+        if pieza.upper() == 'T':
+            fila_inicial = 7 if color == 'blanco' else 0
+            if fila_o == fila_inicial and col_o in (0, 7):
+                self.derechos_enroque[color]['a' if col_o == 0 else 'h'] = False
+        if pieza_capturada in ('T', 't'):
+            color_capturado = 'blanco' if pieza_capturada == 'T' else 'negro'
+            fila_inicial = 7 if color_capturado == 'blanco' else 0
+            if fila_d == fila_inicial and col_d in (0, 7):
+                self.derechos_enroque[color_capturado]['a' if col_d == 0 else 'h'] = False
         # La oportunidad solo dura hasta el siguiente movimiento válido.
         if pieza.upper() == 'P' and abs(fila_d - fila_o) == 2:
             self.casilla_al_paso = ((fila_o + fila_d) // 2, col_o)
@@ -627,6 +707,8 @@ class Tablero:
         if pieza_capturada != ".":
             casilla_capturada = f"{chr(ord('a') + col_d)}{8 - fila_o}" if captura_al_paso else destino
             print(f"✓ ¡Pieza capturada! {pieza_capturada} en {casilla_capturada}")
+        if enroque:
+            print("✓ ¡Enroque realizado!")
         if es_coronacion:
             print(f"✓ ¡Peón coronado! {pieza} → {pieza_final}")
         

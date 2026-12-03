@@ -22,6 +22,8 @@ La clase principal que representa el tablero de ajedrez y todas sus funcionalida
 - `self.partida_terminada`: Indica si se ha detectado jaque mate
 - `self.casilla_al_paso`: Casilla que acaba de atravesar un peón al avanzar dos
   posiciones, o `None` si no existe esa oportunidad
+- `self.derechos_enroque`: Registra si cada rey y sus torres originales
+  conservan el derecho a enrocar
 
 #### Inicialización:
 ```python
@@ -159,7 +161,7 @@ La reina tampoco puede atravesar otras piezas.
 ---
 
 ### 8. `validar_rey(fila_o, col_o, fila_d, col_d, pieza)`
-**Regla**: Se mueve máximo 1 casilla en cualquier dirección
+**Regla**: Normalmente se mueve máximo 1 casilla en cualquier dirección.
 
 **Validación**:
 ```
@@ -169,6 +171,23 @@ distancia_columnas <= 1 AND
 ```
 
 La última condición asegura que se mueva al menos a 1 casilla (no puede quedarse quieto).
+
+**Enroque**: es la excepción en la que el rey se mueve dos casillas y una torre
+se coloca a su lado. Se solicita moviendo el rey:
+
+| Color | Corto | Largo |
+|-------|-------|-------|
+| Blanco | `e1` → `g1` (torre `h1` → `f1`) | `e1` → `c1` (torre `a1` → `d1`) |
+| Negro | `e8` → `g8` (torre `h8` → `f8`) | `e8` → `c8` (torre `a8` → `d8`) |
+
+Para hacerlo, el rey y la torre elegida no pueden haberse movido antes; tampoco
+puede haberse capturado esa torre. Las casillas entre ambos deben estar vacías.
+El rey no puede estar en jaque ni atravesar o terminar en una casilla atacada.
+La torre sí puede estar atacada; en el enroque largo, `b1` o `b8` debe estar
+libre, pero puede estar atacada porque el rey no la atraviesa.
+
+El programa comprueba estas condiciones con `_validar_enroque` y recuerda los
+derechos con `derechos_enroque`: volver a la casilla original no los recupera.
 
 ---
 
@@ -306,7 +325,8 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
    El método temporal guarda las casillas afectadas, prueba el movimiento y
    comprueba el jaque. En una captura al paso, también retira temporalmente el
    peón situado al lado. Después restaura todo, incluso si ocurre un error.
-   Si el rey queda en jaque, se devuelve `False`.
+   En el enroque también mueve y restaura temporalmente la torre. Si el rey
+   queda en jaque, se devuelve `False`.
 
 8. **Confirmar el movimiento y cambiar el turno**:
    ```python
@@ -316,6 +336,8 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
    ```
    El turno cambia solo después de una jugada válida, también si hubo captura.
    En la captura al paso también se retira el peón de la casilla contigua.
+   En el enroque se mueve también la torre y se actualizan los derechos del rey
+   y la torre correspondiente. Una torre original capturada pierde su derecho.
    `pieza_final` es la pieza elegida si hay coronación; en otro caso es la pieza
    que se movió. Después se comprueba si esa pieza da jaque o jaque mate.
    Se actualiza `casilla_al_paso` con la casilla intermedia de un avance de dos
@@ -394,9 +416,10 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Detección inicial de jaque mate
 - ✓ Captura de piezas
 - ✓ Coronación de peones
+- ✓ Enroque corto y largo
 - ✓ Turnos alternados entre blancas y negras
 - ✓ Visualización del tablero
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan las tablas por ahogado ni el enroque.
+implementan las tablas por ahogado ni una interfaz interactiva.

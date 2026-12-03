@@ -446,6 +446,167 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
                 self.assertEqual(self.tablero.detectar_jaque("negro"), hay_jaque)
                 self.assertEqual("¡JAQUE!" in salida.getvalue(), hay_jaque)
 
+    def test_enroque_corto_y_largo_de_ambos_colores(self):
+        for color, rey_origen, rey_destino, torre_origen, torre_destino in [
+            ("blanco", "e1", "g1", "h1", "f1"),
+            ("blanco", "e1", "c1", "a1", "d1"),
+            ("negro", "e8", "g8", "h8", "f8"),
+            ("negro", "e8", "c8", "a8", "d8"),
+        ]:
+            with self.subTest(color=color, destino=rey_destino):
+                self.tablero = Tablero()
+                self.tablero_vacio()
+                self.colocar(rey_origen, "K" if color == "blanco" else "k")
+                self.colocar(torre_origen, "T" if color == "blanco" else "t")
+                self.colocar("e8" if color == "blanco" else "e1",
+                             "k" if color == "blanco" else "K")
+                self.tablero.turno = color
+                self.assertTrue(self.tablero.mover_pieza(rey_origen, rey_destino))
+                for casilla, esperado in [
+                    (rey_origen, "."), (torre_origen, "."),
+                    (rey_destino, "K" if color == "blanco" else "k"),
+                    (torre_destino, "T" if color == "blanco" else "t"),
+                ]:
+                    fila, col = self.tablero.convertir_coordenadas(casilla)
+                    self.assertEqual(self.tablero.tablero[fila][col], esperado)
+                self.assertEqual(self.tablero.turno, "negro" if color == "blanco" else "blanco")
+
+    def test_enroque_rechaza_obstaculos_y_casillas_amenazadas(self):
+        casos = [
+            ({"f1": "C"}, "g1"),  # camino bloqueado
+            ({"b1": "c"}, "c1"),  # en el enroque largo b1 también debe estar libre
+            ({"e8": "t"}, "g1"),  # rey en jaque
+            ({"f8": "t"}, "g1"),  # atraviesa una casilla atacada
+            ({"g8": "t"}, "g1"),  # destino atacado
+            ({"d8": "t"}, "c1"),  # atraviesa una casilla atacada
+            ({"c8": "t"}, "c1"),  # destino atacado
+            ({"e2": "p"}, "g1"),  # un peón ataca la casilla de paso
+        ]
+        for obstaculos, destino in casos:
+            with self.subTest(obstaculos=obstaculos, destino=destino):
+                self.tablero = Tablero()
+                self.tablero_vacio()
+                for casilla, pieza in {"e1": "K", "a1": "T", "h1": "T", "a8": "k",
+                                       **obstaculos}.items():
+                    self.colocar(casilla, pieza)
+                estado = [fila[:] for fila in self.tablero.tablero]
+                self.assertFalse(self.tablero.mover_pieza("e1", destino))
+                self.assertEqual(self.tablero.tablero, estado)
+                self.assertEqual(self.tablero.turno, "blanco")
+
+    def test_no_enroca_si_rey_o_torre_se_movieron_y_volvieron(self):
+        for origen, paso, regreso, destino in [
+            ("e1", "f1", "e1", "g1"),
+            ("h1", "h2", "h1", "g1"),
+            ("a1", "a2", "a1", "c1"),
+        ]:
+            with self.subTest(origen=origen):
+                self.tablero = Tablero()
+                self.tablero_vacio()
+                for casilla, pieza in {"e1": "K", "a1": "T", "h1": "T", "e8": "k"}.items():
+                    self.colocar(casilla, pieza)
+                self.assertTrue(self.tablero.mover_pieza(origen, paso))
+                self.assertTrue(self.tablero.mover_pieza("e8", "e7"))
+                self.assertTrue(self.tablero.mover_pieza(paso, regreso))
+                self.assertTrue(self.tablero.mover_pieza("e7", "e8"))
+                estado = [fila[:] for fila in self.tablero.tablero]
+                self.assertFalse(self.tablero.mover_pieza("e1", destino))
+                self.assertEqual(self.tablero.tablero, estado)
+                self.assertEqual(self.tablero.turno, "blanco")
+
+    def test_torre_capturada_no_recupera_derecho_de_enroque(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "h1": "T", "h8": "t", "a8": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.tablero.turno = "negro"
+        self.assertTrue(self.tablero.mover_pieza("h8", "h1"))
+        self.colocar("h1", "T")  # Una torre de reemplazo no es la original.
+        self.assertFalse(self.tablero.mover_pieza("e1", "g1"))
+
+    def test_torre_capturada_con_coronacion_pierde_derecho(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "a1": "T", "b2": "p", "h8": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.tablero.turno = "negro"
+        self.assertTrue(self.tablero.mover_pieza("b2", "a1", "C"))
+        self.colocar("a1", "T")
+        self.assertFalse(self.tablero.mover_pieza("e1", "c1"))
+
+    def test_torre_movida_no_impide_enrocar_con_la_otra(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "a1": "T", "h1": "T", "e8": "k"}.items():
+            self.colocar(casilla, pieza)
+        for origen, destino in [("h1", "h2"), ("e8", "e7"),
+                                ("h2", "h1"), ("e7", "e8")]:
+            self.assertTrue(self.tablero.mover_pieza(origen, destino))
+        self.assertFalse(self.tablero.mover_pieza("e1", "g1"))
+        self.assertTrue(self.tablero.mover_pieza("e1", "c1"))
+
+    def test_enroque_puede_usar_torre_atacada_o_cruzar_b_atacada(self):
+        for piezas, destino in [
+            ({"e1": "K", "h1": "T", "h8": "t", "a8": "k"}, "g1"),
+            ({"e1": "K", "a1": "T", "b8": "t", "h8": "k"}, "c1"),
+        ]:
+            with self.subTest(destino=destino):
+                self.tablero = Tablero()
+                self.tablero_vacio()
+                for casilla, pieza in piezas.items():
+                    self.colocar(casilla, pieza)
+                self.assertTrue(self.tablero.mover_pieza("e1", destino))
+
+    def test_enroque_comprueba_torre_y_puede_dar_jaque(self):
+        self.tablero_vacio()
+        self.colocar("e1", "K")
+        self.colocar("f8", "k")
+        self.assertFalse(self.tablero.mover_pieza("e1", "g1"))
+        self.colocar("h1", "T")
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            self.assertTrue(self.tablero.mover_pieza("e1", "g1"))
+        self.assertIn("¡Enroque realizado!", salida.getvalue())
+        self.assertIn("¡JAQUE!", salida.getvalue())
+
+    def test_validacion_de_enroque_no_modifica_la_partida(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "h1": "T", "f8": "k"}.items():
+            self.colocar(casilla, pieza)
+        estado = [fila[:] for fila in self.tablero.tablero]
+        derechos = {color: valores.copy() for color, valores in self.tablero.derechos_enroque.items()}
+        self.assertTrue(self.tablero.validar_movimiento("e1", "g1"))
+        self.assertEqual(self.tablero.tablero, estado)
+        self.assertEqual(self.tablero.derechos_enroque, derechos)
+        self.assertEqual(self.tablero.turno, "blanco")
+
+    def test_enroque_corto_desde_posicion_inicial(self):
+        for origen, destino in [("e2", "e4"), ("e7", "e5"), ("g1", "f3"),
+                                ("b8", "c6"), ("f1", "e2"), ("g8", "f6")]:
+            self.assertTrue(self.tablero.mover_pieza(origen, destino))
+        self.assertTrue(self.tablero.mover_pieza("e1", "g1"))
+        self.assertEqual(self.tablero.tablero[7][6], "K")
+        self.assertEqual(self.tablero.tablero[7][5], "T")
+        self.assertEqual(self.tablero.tablero[7][4], ".")
+        self.assertEqual(self.tablero.tablero[7][7], ".")
+        self.assertFalse(self.tablero.derechos_enroque["blanco"]["rey"])
+        self.assertFalse(self.tablero.derechos_enroque["blanco"]["h"])
+
+    def test_enroque_fallido_no_pierde_derechos(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "h1": "T", "f1": "C", "a8": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.assertFalse(self.tablero.mover_pieza("e1", "g1"))
+        self.colocar("f1", ".")
+        self.assertTrue(self.tablero.mover_pieza("e1", "g1"))
+
+    def test_torre_negra_que_volvio_no_puede_enrocar(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "e8": "k", "h8": "t"}.items():
+            self.colocar(casilla, pieza)
+        self.tablero.turno = "negro"
+        for origen, destino in [("h8", "h7"), ("e1", "e2"),
+                                ("h7", "h8"), ("e2", "e1")]:
+            self.assertTrue(self.tablero.mover_pieza(origen, destino))
+        self.assertFalse(self.tablero.mover_pieza("e8", "g8"))
+
 
 if __name__ == "__main__":
     unittest.main()
