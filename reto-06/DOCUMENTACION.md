@@ -1,4 +1,29 @@
-# Documentación del Tablero de Ajedrez - FASE 9: JAQUE MATE
+# Documentación del Tablero de Ajedrez - Interfaz interactiva
+
+## Cómo jugar
+
+Desde la raíz del proyecto, ejecuta:
+
+```bash
+python3 reto-06/chessboard.py
+```
+
+Juegan dos personas en la misma terminal. El programa muestra el tablero y el
+color al que le toca; introduce primero la casilla de origen y después la de
+destino, por ejemplo `e2` y `e4`. Las coordenadas admiten mayúsculas o
+minúsculas, de `a1` a `h8`. Si una jugada no es válida, se explica el error y
+se conserva el turno. Escribe `salir` en cualquiera de las preguntas para
+terminar; también puedes interrumpir con Ctrl+C.
+
+Al llegar un peón al otro extremo, elige `Q` (reina), `T` (torre), `A` (alfil)
+o `C` (caballo). Pulsar Enter elige reina. La partida termina automáticamente
+si hay jaque mate o tablas por ahogado y se muestra la posición final.
+
+Los ejemplos originales se pueden ejecutar por separado:
+
+```bash
+python3 reto-06/chessboard.py --demo
+```
 
 ## 📋 Índice
 1. [Estructura General](#estructura-general)
@@ -19,9 +44,11 @@ La clase principal que representa el tablero de ajedrez y todas sus funcionalida
 - `self.filas`: Número de filas (8)
 - `self.columnas`: Número de columnas (8)
 - `self.turno`: Color al que le corresponde jugar (`"blanco"` o `"negro"`)
-- `self.partida_terminada`: Indica si se ha detectado jaque mate
+- `self.partida_terminada`: Indica si la partida terminó por jaque mate o ahogado
 - `self.casilla_al_paso`: Casilla que acaba de atravesar un peón al avanzar dos
   posiciones, o `None` si no existe esa oportunidad
+- `self.derechos_enroque`: Registra si cada rey y sus torres originales
+  conservan el derecho a enrocar
 
 #### Inicialización:
 ```python
@@ -39,6 +66,9 @@ def __init__(self):
 
 ### 1. `convertir_coordenadas(coordenada)`
 **Propósito**: Convertir notación de ajedrez (como "e2") a índices de matriz.
+Rechaza con `ValueError` las coordenadas que no tienen exactamente una letra
+de `A` a `H` y un número de `1` a `8`. `mover_pieza` muestra el error y
+devuelve `False` sin cambiar el tablero ni el turno.
 
 **Ejemplo**:
 - Entrada: "e2"
@@ -92,6 +122,15 @@ nuestro, podemos capturarlo en el turno inmediatamente siguiente. Por ejemplo:
 
 La oportunidad desaparece si se hace otra jugada válida. Un intento inválido no
 la elimina porque el turno todavía no ha cambiado.
+
+**Coronación**: cuando un peón blanco llega a la fila 8 o uno negro a la fila 1,
+se convierte en reina (`Q`), torre (`T`), alfil (`A`) o caballo (`C`). Puede
+llegar avanzando o capturando. La nueva pieza conserva el color del peón.
+
+Por defecto se elige reina. Para elegir otra pieza, pasa su letra a
+`mover_pieza`, por ejemplo `tablero.mover_pieza("b7", "b8", "C")` para
+coronar un caballo blanco. También se aceptan letras minúsculas; el color se
+determina por el peón, no por la letra elegida.
 
 ---
 
@@ -150,7 +189,7 @@ La reina tampoco puede atravesar otras piezas.
 ---
 
 ### 8. `validar_rey(fila_o, col_o, fila_d, col_d, pieza)`
-**Regla**: Se mueve máximo 1 casilla en cualquier dirección
+**Regla**: Normalmente se mueve máximo 1 casilla en cualquier dirección.
 
 **Validación**:
 ```
@@ -160,6 +199,23 @@ distancia_columnas <= 1 AND
 ```
 
 La última condición asegura que se mueva al menos a 1 casilla (no puede quedarse quieto).
+
+**Enroque**: es la excepción en la que el rey se mueve dos casillas y una torre
+se coloca a su lado. Se solicita moviendo el rey:
+
+| Color | Corto | Largo |
+|-------|-------|-------|
+| Blanco | `e1` → `g1` (torre `h1` → `f1`) | `e1` → `c1` (torre `a1` → `d1`) |
+| Negro | `e8` → `g8` (torre `h8` → `f8`) | `e8` → `c8` (torre `a8` → `d8`) |
+
+Para hacerlo, el rey y la torre elegida no pueden haberse movido antes; tampoco
+puede haberse capturado esa torre. Las casillas entre ambos deben estar vacías.
+El rey no puede estar en jaque ni atravesar o terminar en una casilla atacada.
+La torre sí puede estar atacada; en el enroque largo, `b1` o `b8` debe estar
+libre, pero puede estar atacada porque el rey no la atraviesa.
+
+El programa comprueba estas condiciones con `_validar_enroque` y recuerda los
+derechos con `derechos_enroque`: volver a la casilla original no los recupera.
 
 ---
 
@@ -228,20 +284,36 @@ Si encuentra uno que proteja al rey, devuelve `False`. Si no encuentra ninguno,
 devuelve `True`. Las pruebas son temporales: no modifican el tablero ni el turno.
 Un color inválido o un rey ausente producen un `ValueError`.
 
-La búsqueda incluye la captura al paso. La coronación todavía no está
-implementada, por lo que las posiciones que dependen de ella pueden evaluarse
-incorrectamente.
+La búsqueda incluye la captura al paso y los movimientos que llevan a
+coronación.
+
+### 5. `detectar_ahogado(color)`
+
+Hay **ahogado** cuando al jugador que debe mover no le queda ningún movimiento
+legal y su rey **no** está en jaque. La partida termina en tablas: no gana
+ningún jugador.
+
+Por ejemplo, con rey negro en `a8`, reina blanca en `c7` y rey blanco en `c6`,
+el rey negro no está amenazado, pero sus casillas de salida sí lo están. Si
+las negras no tienen otra pieza que puedan mover, es ahogado.
+
+Este método comprueba que exista el rey, verifica que no esté en jaque y busca
+movimientos legales de todas sus piezas. Al igual que `detectar_jaque_mate`,
+utiliza `_tiene_movimientos_legales` y no modifica el tablero ni el turno.
+Una captura al paso disponible también cuenta como movimiento legal.
 
 ---
 
 ## Función Principal: mover_pieza
 
-### `mover_pieza(origen, destino)`
+### `mover_pieza(origen, destino, promocion=None)`
 **Propósito**: Realizar un movimiento y actualizar el estado del juego
 
 **Parámetros**:
 - `origen`: Coordenadas en notación de ajedrez (ej: "e2")
 - `destino`: Coordenadas en notación de ajedrez (ej: "e4")
+- `promocion`: Opcional; `Q`, `T`, `A` o `C` al coronar. Si se omite, se usa
+  `Q`. Una elección inválida, o indicada en una jugada sin coronación, se rechaza.
 
 **Proceso paso a paso**:
 
@@ -276,14 +348,15 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
        return False
    ```
 
-5. **Comprobar el rey propio y el destino**: si falta el rey propio, no
-   se puede verificar su seguridad. Tampoco se permite capturar al rey contrario.
+5. **Comprobar los reyes y el destino**: si falta alguno de los reyes, no se
+   puede evaluar la partida. Tampoco se permite capturar al rey contrario.
 
 6. **Validar el movimiento según las reglas**:
    ```python
    if not self.validar_movimiento(origen, destino):
        return False
    ```
+   Si el peón va a coronar, también se valida la pieza elegida antes de moverlo.
 
 7. **Probar el movimiento y revisar el rey propio**:
    ```python
@@ -295,16 +368,21 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
    El método temporal guarda las casillas afectadas, prueba el movimiento y
    comprueba el jaque. En una captura al paso, también retira temporalmente el
    peón situado al lado. Después restaura todo, incluso si ocurre un error.
-   Si el rey queda en jaque, se devuelve `False`.
+   En el enroque también mueve y restaura temporalmente la torre. Si el rey
+   queda en jaque, se devuelve `False`.
 
 8. **Confirmar el movimiento y cambiar el turno**:
    ```python
-   self.tablero[fila_d][col_d] = pieza
+   self.tablero[fila_d][col_d] = pieza_final
    self.tablero[fila_o][col_o] = "."
    self.turno = 'negro' if color == 'blanco' else 'blanco'
    ```
    El turno cambia solo después de una jugada válida, también si hubo captura.
    En la captura al paso también se retira el peón de la casilla contigua.
+   En el enroque se mueve también la torre y se actualizan los derechos del rey
+   y la torre correspondiente. Una torre original capturada pierde su derecho.
+   `pieza_final` es la pieza elegida si hay coronación; en otro caso es la pieza
+   que se movió. Después se comprueba si esa pieza da jaque o jaque mate.
    Se actualiza `casilla_al_paso` con la casilla intermedia de un avance de dos
    posiciones, o con `None` para cualquier otra jugada válida.
 
@@ -314,7 +392,7 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
        print(f"✓ ¡Pieza capturada! {pieza_capturada}")
    ```
 
-10. **Detectar jaque o jaque mate después del movimiento**:
+10. **Detectar jaque, jaque mate o ahogado después del movimiento**:
    ```python
    if self.detectar_jaque(self.turno):
        if self.detectar_jaque_mate(self.turno):
@@ -322,6 +400,9 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
            print(f"⚠️  ¡JAQUE MATE! Gana el jugador {color}")
        else:
            print(f"⚠️  ¡JAQUE! Rey {self.turno} bajo amenaza")
+   elif self.detectar_ahogado(self.turno):
+       self.partida_terminada = True
+       print("🤝 ¡TABLAS POR AHOGADO!")
    ```
 
 **Retorno**:
@@ -369,7 +450,7 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
 - Filas: 8(0) → 1(7)
 
 ✅ **Jaque**: El rey está siendo atacado por una pieza enemiga
-✅ **Próxima fase**: Interfaz interactiva
+✅ **Interfaz**: Dos personas juegan desde la terminal
 
 ---
 
@@ -379,11 +460,15 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Validación de movimientos para 6 tipos de piezas
 - ✓ Detección de jaque automática
 - ✓ Detección inicial de jaque mate
+- ✓ Tablas por ahogado
 - ✓ Captura de piezas
+- ✓ Coronación de peones
+- ✓ Enroque corto y largo
 - ✓ Turnos alternados entre blancas y negras
 - ✓ Visualización del tablero
+- ✓ Interfaz interactiva en la terminal
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan las tablas por ahogado ni reglas especiales como el enroque y la
-coronación.
+implementan otras tablas como las de repetición, la regla de los 50 movimientos
+o las de material insuficiente.
