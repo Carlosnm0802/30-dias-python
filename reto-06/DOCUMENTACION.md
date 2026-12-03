@@ -1,4 +1,4 @@
-# Documentación del Tablero de Ajedrez - FASE 7: DETECTAR JAQUE
+# Documentación del Tablero de Ajedrez - FASE 8: SISTEMA DE TURNOS
 
 ## 📋 Índice
 1. [Estructura General](#estructura-general)
@@ -18,11 +18,13 @@ La clase principal que representa el tablero de ajedrez y todas sus funcionalida
 - `self.tablero`: Matriz 8x8 que contiene todas las piezas
 - `self.filas`: Número de filas (8)
 - `self.columnas`: Número de columnas (8)
+- `self.turno`: Color al que le corresponde jugar (`"blanco"` o `"negro"`)
 
 #### Inicialización:
 ```python
 def __init__(self):
     self.tablero = [["." for _ in range(8)] for _ in range(8)]  # Crear tablero vacío
+    self.turno = "blanco"  # Las blancas juegan primero
     self.inicializar_piezas()  # Colocar todas las piezas en posición inicial
 ```
 
@@ -226,23 +228,32 @@ if tablero.detectar_jaque('negro'):
        return False
    ```
 
-3. **Verificar que no capture pieza propia**:
+3. **Comprobar el turno**:
+   ```python
+   color = 'blanco' if pieza.isupper() else 'negro'
+   if color != self.turno:
+       print(f"Error: Es el turno del jugador {self.turno}")
+       return False
+   ```
+   Si se intenta mover una pieza del otro color, el tablero y el turno no cambian.
+
+4. **Verificar que no capture pieza propia**:
    ```python
    if self.es_pieza_propia(origen, destino):
        print("Error: No puedes capturar una pieza propia")
        return False
    ```
 
-4. **Comprobar el rey propio y el destino**: si falta el rey propio, no
+5. **Comprobar el rey propio y el destino**: si falta el rey propio, no
    se puede verificar su seguridad. Tampoco se permite capturar al rey contrario.
 
-5. **Validar el movimiento según las reglas**:
+6. **Validar el movimiento según las reglas**:
    ```python
    if not self.validar_movimiento(origen, destino):
        return False
    ```
 
-6. **Probar el movimiento y revisar el rey propio**:
+7. **Probar el movimiento y revisar el rey propio**:
    ```python
    pieza_capturada = self.tablero[fila_d][col_d]
    self.tablero[fila_d][col_d] = pieza
@@ -259,13 +270,21 @@ if tablero.detectar_jaque('negro'):
    Si el rey queda en jaque, se informa del error y se devuelve `False`;
    si está a salvo, se realiza el movimiento definitivamente.
 
-7. **Mostrar captura si ocurrió**:
+8. **Confirmar el movimiento y cambiar el turno**:
+   ```python
+   self.tablero[fila_d][col_d] = pieza
+   self.tablero[fila_o][col_o] = "."
+   self.turno = 'negro' if color == 'blanco' else 'blanco'
+   ```
+   El turno cambia solo después de una jugada válida, también si hubo captura.
+
+9. **Mostrar captura si ocurrió**:
    ```python
    if pieza_capturada != ".":
        print(f"✓ ¡Pieza capturada! {pieza_capturada}")
    ```
 
-8. **Detectar jaque después del movimiento**:
+10. **Detectar jaque después del movimiento**:
    ```python
    if pieza.isupper():  # Pieza blanca se movió
        if self.detectar_jaque('negro'):
@@ -317,7 +336,7 @@ if tablero.detectar_jaque('negro'):
 - Filas: 8(0) → 1(7)
 
 ✅ **Jaque**: El rey está siendo atacado por una pieza enemiga
-✅ **Próxima fase**: Sistema de turnos
+✅ **Próxima fase**: Jaque mate
 
 ---
 
@@ -327,8 +346,9 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Validación de movimientos para 6 tipos de piezas
 - ✓ Detección de jaque automática
 - ✓ Captura de piezas
+- ✓ Turnos alternados entre blancas y negras
 - ✓ Visualización del tablero
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan turnos, jaque mate o reglas especiales como el enroque.
+implementan jaque mate o reglas especiales como el enroque.

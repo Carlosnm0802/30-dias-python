@@ -9,6 +9,7 @@ class Tablero:
         self.tablero = [["." for _ in range(8)] for _ in range(8)] 
         self.filas = 8        # Almacenamos el número de filas
         self.columnas = 8     # Almacenamos el número de columnas
+        self.turno = "blanco"  # En ajedrez, las blancas juegan primero.
         self.inicializar_piezas()  # Llamamos a la función que coloca todas las piezas en su posición inicial
     
     def mostrar(self):
@@ -467,10 +468,11 @@ class Tablero:
         Esta es la función principal para hacer movimientos en el tablero.
         Realiza varias validaciones:
         1. Verifica que haya una pieza en origen
-        2. Verifica que no intente capturar una pieza propia
-        3. Valida el movimiento según las reglas del ajedrez
-        4. Comprueba que el movimiento no deje al rey propio en jaque
-        5. Realiza el movimiento y detecta jaque al rey contrario
+        2. Comprueba que la pieza corresponde al turno actual
+        3. Verifica que no intente capturar una pieza propia
+        4. Valida el movimiento según las reglas del ajedrez
+        5. Comprueba que el movimiento no deje al rey propio en jaque
+        6. Realiza el movimiento, cambia el turno y detecta jaque al rey contrario
         """
         # Convertir coordenadas de notación ajedrez a índices de matriz
         fila_o, col_o = self.convertir_coordenadas(origen)
@@ -484,6 +486,10 @@ class Tablero:
         # Obtener la pieza que se quiere mover
         pieza = self.tablero[fila_o][col_o]
         color = 'blanco' if pieza.isupper() else 'negro'
+
+        if color != self.turno:
+            print(f"Error: Es el turno del jugador {self.turno}")
+            return False
 
         # Sin rey propio no podemos comprobar si el movimiento lo deja a salvo.
         if self.obtener_posicion_rey(color) is None:
@@ -523,6 +529,8 @@ class Tablero:
         # Como el rey está a salvo, confirmamos el movimiento.
         self.tablero[fila_d][col_d] = pieza
         self.tablero[fila_o][col_o] = "."
+        # Solo después de un movimiento válido juega el otro color.
+        self.turno = 'negro' if color == 'blanco' else 'blanco'
         
         # Si se capturó una pieza, mostrarlo
         if pieza_capturada != ".":
@@ -548,7 +556,7 @@ if __name__ == "__main__":
     # Abrimos el camino de la reina y preparamos una captura en f7.
     for origen, destino in [("e2", "e4"), ("e7", "e5"), ("d1", "h5"),
                             ("b8", "c6"), ("h5", "f7")]:
-        print(f"\nMovimiento: {origen} → {destino}")
+        print(f"\nTurno {tablero.turno}: {origen} → {destino}")
         if not tablero.mover_pieza(origen, destino):
             print("No se pudo completar el ejemplo.")
             break

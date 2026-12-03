@@ -32,6 +32,7 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
             ("Q", "a1", "g7", "d4"),
         ]:
             with self.subTest(pieza=pieza, origen=origen, destino=destino):
+                self.tablero = Tablero()
                 self.tablero_vacio()
                 self.colocar("b1", "K")
                 self.colocar("b8", "k")
@@ -48,6 +49,7 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         for origen, destino, obstaculo in [("e2", "e4", "e3"), ("e7", "e5", "e6")]:
             with self.subTest(origen=origen):
                 self.tablero = Tablero()
+                self.tablero.turno = "negro" if origen == "e7" else "blanco"
                 self.colocar(obstaculo, "C")
                 self.assertFalse(self.tablero.mover_pieza(origen, destino))
                 self.colocar(obstaculo, ".")
@@ -90,6 +92,7 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         ]:
             with self.subTest(origen=origen):
                 self.tablero_vacio()
+                self.tablero.turno = "negro" if origen == "e7" else "blanco"
                 for casilla, pieza in piezas.items():
                     self.colocar(casilla, pieza)
                 estado_original = [fila[:] for fila in self.tablero.tablero]
@@ -154,6 +157,36 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         estado_original = [fila[:] for fila in self.tablero.tablero]
         self.assertFalse(self.tablero.mover_pieza("a1", "a2"))
         self.assertEqual(self.tablero.tablero, estado_original)
+
+    def test_turnos_alternan_solo_despues_de_movimientos_validos(self):
+        self.assertEqual(self.tablero.turno, "blanco")
+        estado_original = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("e7", "e5"))
+        self.assertEqual(self.tablero.tablero, estado_original)
+        self.assertEqual(self.tablero.turno, "blanco")
+
+        self.assertTrue(self.tablero.mover_pieza("e2", "e4"))
+        self.assertEqual(self.tablero.turno, "negro")
+        estado_original = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("d2", "d4"))
+        self.assertFalse(self.tablero.mover_pieza("d7", "d4"))
+        self.assertFalse(self.tablero.mover_pieza("e3", "e4"))
+        self.assertEqual(self.tablero.tablero, estado_original)
+        self.assertEqual(self.tablero.turno, "negro")
+
+        self.assertTrue(self.tablero.mover_pieza("d7", "d5"))
+        self.assertEqual(self.tablero.turno, "blanco")
+        self.assertTrue(self.tablero.mover_pieza("e4", "d5"))
+        self.assertEqual(self.tablero.turno, "negro")
+
+    def test_movimiento_que_deja_rey_en_jaque_no_cambia_turno(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "e2": "T", "e8": "t", "a8": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.assertFalse(self.tablero.mover_pieza("e2", "d2"))
+        self.assertEqual(self.tablero.turno, "blanco")
+        self.assertTrue(self.tablero.mover_pieza("e2", "e8"))
+        self.assertEqual(self.tablero.turno, "negro")
 
 
 if __name__ == "__main__":
