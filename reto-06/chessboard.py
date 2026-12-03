@@ -469,8 +469,8 @@ class Tablero:
         1. Verifica que haya una pieza en origen
         2. Verifica que no intente capturar una pieza propia
         3. Valida el movimiento según las reglas del ajedrez
-        4. Realiza el movimiento
-        5. Detecta si hay jaque después del movimiento
+        4. Comprueba que el movimiento no deje al rey propio en jaque
+        5. Realiza el movimiento y detecta jaque al rey contrario
         """
         # Convertir coordenadas de notación ajedrez a índices de matriz
         fila_o, col_o = self.convertir_coordenadas(origen)
@@ -483,10 +483,20 @@ class Tablero:
         
         # Obtener la pieza que se quiere mover
         pieza = self.tablero[fila_o][col_o]
+        color = 'blanco' if pieza.isupper() else 'negro'
+
+        # Sin rey propio no podemos comprobar si el movimiento lo deja a salvo.
+        if self.obtener_posicion_rey(color) is None:
+            print(f"Error: No se encontró el rey {color}")
+            return False
         
         # Verificar si intenta capturar una pieza propia (error)
         if self.es_pieza_propia(origen, destino):
             print(f"Error: No puedes capturar una pieza propia")
+            return False
+
+        if self.tablero[fila_d][col_d].upper() == 'K':
+            print("Error: No se puede capturar al rey")
             return False
         
         # Validar el movimiento según las reglas del ajedrez
@@ -494,13 +504,24 @@ class Tablero:
         if not self.validar_movimiento(origen, destino):
             return False
         
-        # Guardar la pieza que hay en destino (para saber si se capturó algo)
+        # Probamos el movimiento antes de confirmarlo, incluyendo una posible captura.
         pieza_capturada = self.tablero[fila_d][col_d]
-        
-        # Colocar la pieza en destino
         self.tablero[fila_d][col_d] = pieza
-        
-        # Dejar vacía la casilla origen
+        self.tablero[fila_o][col_o] = "."
+
+        # Restauramos ambas casillas incluso si falla la comprobación.
+        try:
+            rey_en_jaque = self.detectar_jaque(color)
+        finally:
+            self.tablero[fila_o][col_o] = pieza
+            self.tablero[fila_d][col_d] = pieza_capturada
+
+        if rey_en_jaque:
+            print("Error: El movimiento deja a tu rey en jaque")
+            return False
+
+        # Como el rey está a salvo, confirmamos el movimiento.
+        self.tablero[fila_d][col_d] = pieza
         self.tablero[fila_o][col_o] = "."
         
         # Si se capturó una pieza, mostrarlo

@@ -33,6 +33,8 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         ]:
             with self.subTest(pieza=pieza, origen=origen, destino=destino):
                 self.tablero_vacio()
+                self.colocar("b1", "K")
+                self.colocar("b8", "k")
                 self.colocar(origen, pieza)
                 self.colocar(destino, "p")
                 self.colocar(obstaculo, "p")
@@ -80,6 +82,78 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         self.colocar("e5", "p")
         self.assertTrue(self.tablero.esta_bajo_amenaza(4, 3, "blanco"))  # d4
         self.assertFalse(self.tablero.esta_bajo_amenaza(4, 4, "blanco"))  # e4
+
+    def test_no_puede_exponer_al_rey_al_capturar(self):
+        for piezas, origen, destino in [
+            ({"e1": "K", "a8": "k", "e8": "t", "e2": "T", "d2": "c"}, "e2", "d2"),
+            ({"e8": "k", "a1": "K", "e1": "T", "e7": "t", "d7": "C"}, "e7", "d7"),
+        ]:
+            with self.subTest(origen=origen):
+                self.tablero_vacio()
+                for casilla, pieza in piezas.items():
+                    self.colocar(casilla, pieza)
+                estado_original = [fila[:] for fila in self.tablero.tablero]
+                salida = io.StringIO()
+                with contextlib.redirect_stdout(salida):
+                    self.assertFalse(self.tablero.mover_pieza(origen, destino))
+                self.assertEqual(self.tablero.tablero, estado_original)
+                self.assertIn("jaque", salida.getvalue().lower())
+                self.assertNotIn("capturada", salida.getvalue().lower())
+
+    def test_debe_resolver_el_jaque(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "a1": "T", "e8": "t", "a8": "k"}.items():
+            self.colocar(casilla, pieza)
+        estado_original = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("a1", "a2"))
+        self.assertEqual(self.tablero.tablero, estado_original)
+        self.assertTrue(self.tablero.mover_pieza("e1", "d1"))
+        self.assertFalse(self.tablero.detectar_jaque("blanco"))
+
+    def test_puede_capturar_al_atacante(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "e2": "t", "a8": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.assertTrue(self.tablero.mover_pieza("e1", "e2"))
+        self.assertFalse(self.tablero.detectar_jaque("blanco"))
+        self.assertEqual(self.tablero.tablero[6][4], "K")
+
+    def test_puede_bloquear_el_jaque_con_otra_pieza(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"e1": "K", "c4": "A", "e8": "t", "a8": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.assertTrue(self.tablero.detectar_jaque("blanco"))
+        self.assertTrue(self.tablero.mover_pieza("c4", "e2"))
+        self.assertFalse(self.tablero.detectar_jaque("blanco"))
+
+    def test_rey_no_puede_entrar_en_casilla_amenazada(self):
+        for piezas, destino in [
+            ({"e1": "K", "e3": "k"}, "e2"),
+            ({"e1": "K", "a8": "k", "e3": "p"}, "d2"),
+        ]:
+            with self.subTest(destino=destino):
+                self.tablero_vacio()
+                for casilla, pieza in piezas.items():
+                    self.colocar(casilla, pieza)
+                estado_original = [fila[:] for fila in self.tablero.tablero]
+                self.assertFalse(self.tablero.mover_pieza("e1", destino))
+                self.assertEqual(self.tablero.tablero, estado_original)
+
+    def test_no_se_puede_capturar_al_rey(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"a1": "K", "e1": "T", "e8": "k"}.items():
+            self.colocar(casilla, pieza)
+        estado_original = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("e1", "e8"))
+        self.assertEqual(self.tablero.tablero, estado_original)
+
+    def test_no_mueve_si_falta_rey_propio(self):
+        self.tablero_vacio()
+        self.colocar("a1", "T")
+        self.colocar("e8", "k")
+        estado_original = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("a1", "a2"))
+        self.assertEqual(self.tablero.tablero, estado_original)
 
 
 if __name__ == "__main__":

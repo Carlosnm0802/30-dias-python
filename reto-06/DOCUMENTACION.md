@@ -233,26 +233,39 @@ if tablero.detectar_jaque('negro'):
        return False
    ```
 
-4. **Validar el movimiento según las reglas**:
+4. **Comprobar el rey propio y el destino**: si falta el rey propio, no
+   se puede verificar su seguridad. Tampoco se permite capturar al rey contrario.
+
+5. **Validar el movimiento según las reglas**:
    ```python
    if not self.validar_movimiento(origen, destino):
        return False
    ```
 
-5. **Realizar el movimiento**:
+6. **Probar el movimiento y revisar el rey propio**:
    ```python
    pieza_capturada = self.tablero[fila_d][col_d]
    self.tablero[fila_d][col_d] = pieza
    self.tablero[fila_o][col_o] = "."
+   try:
+       rey_en_jaque = self.detectar_jaque(color)
+   finally:
+       self.tablero[fila_o][col_o] = pieza
+       self.tablero[fila_d][col_d] = pieza_capturada
    ```
 
-6. **Mostrar captura si ocurrió**:
+   Primero se guarda la pieza del destino y se prueba el movimiento. Luego se
+   restauran ambas casillas, incluso si ocurre un error durante la comprobación.
+   Si el rey queda en jaque, se informa del error y se devuelve `False`;
+   si está a salvo, se realiza el movimiento definitivamente.
+
+7. **Mostrar captura si ocurrió**:
    ```python
    if pieza_capturada != ".":
        print(f"✓ ¡Pieza capturada! {pieza_capturada}")
    ```
 
-7. **Detectar jaque después del movimiento**:
+8. **Detectar jaque después del movimiento**:
    ```python
    if pieza.isupper():  # Pieza blanca se movió
        if self.detectar_jaque('negro'):
@@ -317,5 +330,5 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Visualización del tablero
 - ✓ Mensajes de error descriptivos
 
-Todavía no impide dejar al propio rey en jaque ni implementa turnos, jaque mate
-o reglas especiales como el enroque.
+Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
+implementan turnos, jaque mate o reglas especiales como el enroque.
