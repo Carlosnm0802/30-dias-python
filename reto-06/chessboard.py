@@ -10,6 +10,7 @@ class Tablero:
         self.filas = 8        # Almacenamos el número de filas
         self.columnas = 8     # Almacenamos el número de columnas
         self.turno = "blanco"  # En ajedrez, las blancas juegan primero.
+        self.partida_terminada = False
         self.inicializar_piezas()  # Llamamos a la función que coloca todas las piezas en su posición inicial
     
     def mostrar(self):
@@ -461,6 +462,49 @@ class Tablero:
         # Verificamos si la casilla del rey está bajo amenaza
         return self.esta_bajo_amenaza(fila_rey, col_rey, color)
 
+    def _movimiento_deja_rey_en_jaque(self, fila_o, col_o, fila_d, col_d, color):
+        """Prueba un movimiento y restaura el tablero antes de devolver el resultado."""
+        pieza = self.tablero[fila_o][col_o]
+        pieza_destino = self.tablero[fila_d][col_d]
+        self.tablero[fila_d][col_d] = pieza
+        self.tablero[fila_o][col_o] = "."
+        try:
+            return self.detectar_jaque(color)
+        finally:
+            self.tablero[fila_o][col_o] = pieza
+            self.tablero[fila_d][col_d] = pieza_destino
+
+    def detectar_jaque_mate(self, color):
+        """Comprueba si un rey en jaque carece de movimientos para salvarse."""
+        if color not in ('blanco', 'negro'):
+            raise ValueError("El color debe ser 'blanco' o 'negro'")
+        if self.obtener_posicion_rey(color) is None:
+            raise ValueError(f"No se encontró el rey {color}")
+        if not self.detectar_jaque(color):
+            return False
+
+        # Revisamos todas las piezas del defensor, no solo el rey.
+        for fila_o in range(8):
+            for col_o in range(8):
+                pieza = self.tablero[fila_o][col_o]
+                if pieza == "." or pieza.isupper() != (color == 'blanco'):
+                    continue
+                origen = f"{chr(ord('A') + col_o)}{8 - fila_o}"
+
+                for fila_d in range(8):
+                    for col_d in range(8):
+                        destino = f"{chr(ord('A') + col_d)}{8 - fila_d}"
+                        pieza_destino = self.tablero[fila_d][col_d]
+                        if self.es_pieza_propia(origen, destino) or pieza_destino.upper() == 'K':
+                            continue
+                        if not self.validar_movimiento(origen, destino, mostrar_errores=False):
+                            continue
+                        if not self._movimiento_deja_rey_en_jaque(
+                            fila_o, col_o, fila_d, col_d, color
+                        ):
+                            return False
+        return True
+
     def mover_pieza(self, origen, destino):
         """
         Mueve una pieza de origen a destino
@@ -472,8 +516,12 @@ class Tablero:
         3. Verifica que no intente capturar una pieza propia
         4. Valida el movimiento según las reglas del ajedrez
         5. Comprueba que el movimiento no deje al rey propio en jaque
-        6. Realiza el movimiento, cambia el turno y detecta jaque al rey contrario
+        6. Realiza el movimiento, cambia el turno y detecta jaque o jaque mate
         """
+        if self.partida_terminada:
+            print("Error: La partida terminó por jaque mate")
+            return False
+
         # Convertir coordenadas de notación ajedrez a índices de matriz
         fila_o, col_o = self.convertir_coordenadas(origen)
         fila_d, col_d = self.convertir_coordenadas(destino)
@@ -510,23 +558,13 @@ class Tablero:
         if not self.validar_movimiento(origen, destino):
             return False
         
-        # Probamos el movimiento antes de confirmarlo, incluyendo una posible captura.
-        pieza_capturada = self.tablero[fila_d][col_d]
-        self.tablero[fila_d][col_d] = pieza
-        self.tablero[fila_o][col_o] = "."
-
-        # Restauramos ambas casillas incluso si falla la comprobación.
-        try:
-            rey_en_jaque = self.detectar_jaque(color)
-        finally:
-            self.tablero[fila_o][col_o] = pieza
-            self.tablero[fila_d][col_d] = pieza_capturada
-
-        if rey_en_jaque:
+        # Probamos el movimiento sin modificar el tablero definitivamente.
+        if self._movimiento_deja_rey_en_jaque(fila_o, col_o, fila_d, col_d, color):
             print("Error: El movimiento deja a tu rey en jaque")
             return False
 
         # Como el rey está a salvo, confirmamos el movimiento.
+        pieza_capturada = self.tablero[fila_d][col_d]
         self.tablero[fila_d][col_d] = pieza
         self.tablero[fila_o][col_o] = "."
         # Solo después de un movimiento válido juega el otro color.
@@ -536,15 +574,13 @@ class Tablero:
         if pieza_capturada != ".":
             print(f"✓ ¡Pieza capturada! {pieza_capturada} en {destino}")
         
-        # Detectar si hay jaque después del movimiento
-        # Verificamos el rey del color contrario (si se movió una pieza blanca, 
-        # verificamos si hay jaque al rey negro, y vice versa)
-        if pieza.isupper():  # Si la pieza movida es blanca (mayúscula)
-            if self.detectar_jaque('negro'):
-                print(f"⚠️  ¡JAQUE! Rey negro bajo amenaza")
-        else:  # Si la pieza movida es negra (minúscula)
-            if self.detectar_jaque('blanco'):
-                print(f"⚠️  ¡JAQUE! Rey blanco bajo amenaza")
+        # El siguiente turno pertenece al rey que podría estar amenazado.
+        if self.detectar_jaque(self.turno):
+            if self.detectar_jaque_mate(self.turno):
+                self.partida_terminada = True
+                print(f"⚠️  ¡JAQUE MATE! Gana el jugador {color}")
+            else:
+                print(f"⚠️  ¡JAQUE! Rey {self.turno} bajo amenaza")
         
         return True
 
@@ -556,6 +592,17 @@ if __name__ == "__main__":
     # Abrimos el camino de la reina y preparamos una captura en f7.
     for origen, destino in [("e2", "e4"), ("e7", "e5"), ("d1", "h5"),
                             ("b8", "c6"), ("h5", "f7")]:
+        print(f"\nTurno {tablero.turno}: {origen} → {destino}")
+        if not tablero.mover_pieza(origen, destino):
+            print("No se pudo completar el ejemplo.")
+            break
+        tablero.mostrar()
+
+    # Una partida independiente muestra el jaque mate del loco.
+    tablero = Tablero()
+    print("\nEjemplo: jaque mate del loco")
+    tablero.mostrar()
+    for origen, destino in [("f2", "f3"), ("e7", "e5"), ("g2", "g4"), ("d8", "h4")]:
         print(f"\nTurno {tablero.turno}: {origen} → {destino}")
         if not tablero.mover_pieza(origen, destino):
             print("No se pudo completar el ejemplo.")

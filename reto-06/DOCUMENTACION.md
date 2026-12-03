@@ -1,4 +1,4 @@
-# Documentación del Tablero de Ajedrez - FASE 8: SISTEMA DE TURNOS
+# Documentación del Tablero de Ajedrez - FASE 9: JAQUE MATE
 
 ## 📋 Índice
 1. [Estructura General](#estructura-general)
@@ -19,12 +19,14 @@ La clase principal que representa el tablero de ajedrez y todas sus funcionalida
 - `self.filas`: Número de filas (8)
 - `self.columnas`: Número de columnas (8)
 - `self.turno`: Color al que le corresponde jugar (`"blanco"` o `"negro"`)
+- `self.partida_terminada`: Indica si se ha detectado jaque mate
 
 #### Inicialización:
 ```python
 def __init__(self):
     self.tablero = [["." for _ in range(8)] for _ in range(8)]  # Crear tablero vacío
     self.turno = "blanco"  # Las blancas juegan primero
+    self.partida_terminada = False
     self.inicializar_piezas()  # Colocar todas las piezas en posición inicial
 ```
 
@@ -202,6 +204,20 @@ if tablero.detectar_jaque('negro'):
     print("⚠️ ¡JAQUE! Rey negro bajo amenaza")
 ```
 
+### 4. `detectar_jaque_mate(color)`
+
+Primero comprueba si el rey está en jaque. Si no lo está, no hay jaque
+mate, aunque el jugador no tenga movimientos (eso sería ahogado).
+
+Si está en jaque, prueba los movimientos de **todas** las piezas de ese color.
+Si encuentra uno que proteja al rey, devuelve `False`. Si no encuentra ninguno,
+devuelve `True`. Las pruebas son temporales: no modifican el tablero ni el turno.
+Un color inválido o un rey ausente producen un `ValueError`.
+
+La búsqueda usa únicamente los movimientos implementados en este proyecto:
+no contempla la captura al paso ni la coronación. Por tanto, en posiciones
+que dependen de esas reglas el resultado de jaque mate puede ser incorrecto.
+
 ---
 
 ## Función Principal: mover_pieza
@@ -214,6 +230,8 @@ if tablero.detectar_jaque('negro'):
 - `destino`: Coordenadas en notación de ajedrez (ej: "e4")
 
 **Proceso paso a paso**:
+
+Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
 
 1. **Convertir coordenadas**:
    ```python
@@ -255,20 +273,14 @@ if tablero.detectar_jaque('negro'):
 
 7. **Probar el movimiento y revisar el rey propio**:
    ```python
-   pieza_capturada = self.tablero[fila_d][col_d]
-   self.tablero[fila_d][col_d] = pieza
-   self.tablero[fila_o][col_o] = "."
-   try:
-       rey_en_jaque = self.detectar_jaque(color)
-   finally:
-       self.tablero[fila_o][col_o] = pieza
-       self.tablero[fila_d][col_d] = pieza_capturada
+   if self._movimiento_deja_rey_en_jaque(fila_o, col_o, fila_d, col_d, color):
+       print("Error: El movimiento deja a tu rey en jaque")
+       return False
    ```
 
-   Primero se guarda la pieza del destino y se prueba el movimiento. Luego se
-   restauran ambas casillas, incluso si ocurre un error durante la comprobación.
-   Si el rey queda en jaque, se informa del error y se devuelve `False`;
-   si está a salvo, se realiza el movimiento definitivamente.
+   El método temporal guarda ambas casillas, prueba el movimiento y comprueba
+   el jaque. Después las restaura, incluso si ocurre un error durante la
+   comprobación. Si el rey queda en jaque, se devuelve `False`.
 
 8. **Confirmar el movimiento y cambiar el turno**:
    ```python
@@ -284,11 +296,14 @@ if tablero.detectar_jaque('negro'):
        print(f"✓ ¡Pieza capturada! {pieza_capturada}")
    ```
 
-10. **Detectar jaque después del movimiento**:
+10. **Detectar jaque o jaque mate después del movimiento**:
    ```python
-   if pieza.isupper():  # Pieza blanca se movió
-       if self.detectar_jaque('negro'):
-           print("⚠️ ¡JAQUE! Rey negro bajo amenaza")
+   if self.detectar_jaque(self.turno):
+       if self.detectar_jaque_mate(self.turno):
+           self.partida_terminada = True
+           print(f"⚠️  ¡JAQUE MATE! Gana el jugador {color}")
+       else:
+           print(f"⚠️  ¡JAQUE! Rey {self.turno} bajo amenaza")
    ```
 
 **Retorno**:
@@ -336,7 +351,7 @@ if tablero.detectar_jaque('negro'):
 - Filas: 8(0) → 1(7)
 
 ✅ **Jaque**: El rey está siendo atacado por una pieza enemiga
-✅ **Próxima fase**: Jaque mate
+✅ **Próxima fase**: Interfaz interactiva
 
 ---
 
@@ -345,10 +360,12 @@ if tablero.detectar_jaque('negro'):
 Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Validación de movimientos para 6 tipos de piezas
 - ✓ Detección de jaque automática
+- ✓ Detección inicial de jaque mate
 - ✓ Captura de piezas
 - ✓ Turnos alternados entre blancas y negras
 - ✓ Visualización del tablero
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan jaque mate o reglas especiales como el enroque.
+implementan las tablas por ahogado ni reglas especiales como el enroque, la
+captura al paso y la coronación.
