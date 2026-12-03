@@ -531,10 +531,12 @@ class Tablero:
                             return False
         return True
 
-    def mover_pieza(self, origen, destino):
+    def mover_pieza(self, origen, destino, promocion=None):
         """
         Mueve una pieza de origen a destino
-        
+
+        Al coronar, promocion puede ser Q, T, A o C; si se omite, se usa Q.
+
         Esta es la función principal para hacer movimientos en el tablero.
         Realiza varias validaciones:
         1. Verifica que haya una pieza en origen
@@ -583,6 +585,21 @@ class Tablero:
         # Esto llama a la función validar_movimiento que verifica si el movimiento es legal
         if not self.validar_movimiento(origen, destino):
             return False
+
+        es_coronacion = (pieza == 'P' and fila_d == 0) or (pieza == 'p' and fila_d == 7)
+        if promocion is not None:
+            if not es_coronacion:
+                print("Error: Solo puedes elegir una pieza al coronar un peón")
+                return False
+            if not isinstance(promocion, str) or promocion.upper() not in ('Q', 'T', 'A', 'C'):
+                print("Error: La coronación debe ser Q, T, A o C")
+                return False
+
+        pieza_final = pieza
+        if es_coronacion:
+            # La elección usa las mismas letras que el tablero; su color depende del peón.
+            eleccion = 'Q' if promocion is None else promocion.upper()
+            pieza_final = eleccion if color == 'blanco' else eleccion.lower()
         
         # Probamos el movimiento sin modificar el tablero definitivamente.
         if self._movimiento_deja_rey_en_jaque(fila_o, col_o, fila_d, col_d, color):
@@ -596,7 +613,7 @@ class Tablero:
             self.tablero[fila_o][col_d] = "."
         else:
             pieza_capturada = self.tablero[fila_d][col_d]
-        self.tablero[fila_d][col_d] = pieza
+        self.tablero[fila_d][col_d] = pieza_final
         self.tablero[fila_o][col_o] = "."
         # La oportunidad solo dura hasta el siguiente movimiento válido.
         if pieza.upper() == 'P' and abs(fila_d - fila_o) == 2:
@@ -610,6 +627,8 @@ class Tablero:
         if pieza_capturada != ".":
             casilla_capturada = f"{chr(ord('a') + col_d)}{8 - fila_o}" if captura_al_paso else destino
             print(f"✓ ¡Pieza capturada! {pieza_capturada} en {casilla_capturada}")
+        if es_coronacion:
+            print(f"✓ ¡Peón coronado! {pieza} → {pieza_final}")
         
         # El siguiente turno pertenece al rey que podría estar amenazado.
         if self.detectar_jaque(self.turno):

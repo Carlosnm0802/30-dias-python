@@ -93,6 +93,15 @@ nuestro, podemos capturarlo en el turno inmediatamente siguiente. Por ejemplo:
 La oportunidad desaparece si se hace otra jugada válida. Un intento inválido no
 la elimina porque el turno todavía no ha cambiado.
 
+**Coronación**: cuando un peón blanco llega a la fila 8 o uno negro a la fila 1,
+se convierte en reina (`Q`), torre (`T`), alfil (`A`) o caballo (`C`). Puede
+llegar avanzando o capturando. La nueva pieza conserva el color del peón.
+
+Por defecto se elige reina. Para elegir otra pieza, pasa su letra a
+`mover_pieza`, por ejemplo `tablero.mover_pieza("b7", "b8", "C")` para
+coronar un caballo blanco. También se aceptan letras minúsculas; el color se
+determina por el peón, no por la letra elegida.
+
 ---
 
 ### 4. `validar_torre(fila_o, col_o, fila_d, col_d, pieza)`
@@ -228,20 +237,21 @@ Si encuentra uno que proteja al rey, devuelve `False`. Si no encuentra ninguno,
 devuelve `True`. Las pruebas son temporales: no modifican el tablero ni el turno.
 Un color inválido o un rey ausente producen un `ValueError`.
 
-La búsqueda incluye la captura al paso. La coronación todavía no está
-implementada, por lo que las posiciones que dependen de ella pueden evaluarse
-incorrectamente.
+La búsqueda incluye la captura al paso y los movimientos que llevan a
+coronación.
 
 ---
 
 ## Función Principal: mover_pieza
 
-### `mover_pieza(origen, destino)`
+### `mover_pieza(origen, destino, promocion=None)`
 **Propósito**: Realizar un movimiento y actualizar el estado del juego
 
 **Parámetros**:
 - `origen`: Coordenadas en notación de ajedrez (ej: "e2")
 - `destino`: Coordenadas en notación de ajedrez (ej: "e4")
+- `promocion`: Opcional; `Q`, `T`, `A` o `C` al coronar. Si se omite, se usa
+  `Q`. Una elección inválida, o indicada en una jugada sin coronación, se rechaza.
 
 **Proceso paso a paso**:
 
@@ -284,6 +294,7 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
    if not self.validar_movimiento(origen, destino):
        return False
    ```
+   Si el peón va a coronar, también se valida la pieza elegida antes de moverlo.
 
 7. **Probar el movimiento y revisar el rey propio**:
    ```python
@@ -299,12 +310,14 @@ Antes de empezar, se rechaza el movimiento si `partida_terminada` es `True`.
 
 8. **Confirmar el movimiento y cambiar el turno**:
    ```python
-   self.tablero[fila_d][col_d] = pieza
+   self.tablero[fila_d][col_d] = pieza_final
    self.tablero[fila_o][col_o] = "."
    self.turno = 'negro' if color == 'blanco' else 'blanco'
    ```
    El turno cambia solo después de una jugada válida, también si hubo captura.
    En la captura al paso también se retira el peón de la casilla contigua.
+   `pieza_final` es la pieza elegida si hay coronación; en otro caso es la pieza
+   que se movió. Después se comprueba si esa pieza da jaque o jaque mate.
    Se actualiza `casilla_al_paso` con la casilla intermedia de un avance de dos
    posiciones, o con `None` para cualquier otra jugada válida.
 
@@ -380,10 +393,10 @@ Este sistema implementa una versión inicial de un tablero de ajedrez con:
 - ✓ Detección de jaque automática
 - ✓ Detección inicial de jaque mate
 - ✓ Captura de piezas
+- ✓ Coronación de peones
 - ✓ Turnos alternados entre blancas y negras
 - ✓ Visualización del tablero
 - ✓ Mensajes de error descriptivos
 
 Se rechazan los movimientos que dejan al rey propio en jaque. Todavía no se
-implementan las tablas por ahogado ni reglas especiales como el enroque y la
-coronación.
+implementan las tablas por ahogado ni el enroque.

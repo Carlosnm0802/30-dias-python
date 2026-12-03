@@ -345,6 +345,107 @@ class PruebasDeCaminosYJaque(unittest.TestCase):
         self.assertTrue(self.tablero.mover_pieza("e5", "d6"))
         self.assertFalse(self.tablero.detectar_jaque("blanco"))
 
+    def test_coronacion_por_defecto_y_eleccion_para_ambos_colores(self):
+        for color, origen, destino, peon, resultado in [
+            ("blanco", "b7", "b8", "P", "Q"),
+            ("negro", "b2", "b1", "p", "q"),
+        ]:
+            for eleccion in (None, "Q", "T", "A", "C", "c"):
+                with self.subTest(color=color, eleccion=eleccion):
+                    self.tablero = Tablero()
+                    self.tablero_vacio()
+                    self.colocar("a1" if color == "blanco" else "h2", "K")
+                    self.colocar("h7" if color == "blanco" else "a8", "k")
+                    self.colocar(origen, peon)
+                    self.tablero.turno = color
+                    if eleccion is None:
+                        self.assertTrue(self.tablero.mover_pieza(origen, destino))
+                        esperado = resultado
+                    else:
+                        self.assertTrue(self.tablero.mover_pieza(origen, destino, eleccion))
+                        esperado = eleccion.upper() if color == "blanco" else eleccion.lower()
+                    fila, col = self.tablero.convertir_coordenadas(destino)
+                    self.assertEqual(self.tablero.tablero[fila][col], esperado)
+                    fila, col = self.tablero.convertir_coordenadas(origen)
+                    self.assertEqual(self.tablero.tablero[fila][col], ".")
+                    self.assertEqual(self.tablero.turno, "negro" if color == "blanco" else "blanco")
+
+    def test_coronacion_con_captura(self):
+        for color, peon, origen, destino, capturada in [
+            ("blanco", "P", "b7", "c8", "t"),
+            ("negro", "p", "b2", "c1", "T"),
+        ]:
+            with self.subTest(color=color):
+                self.tablero = Tablero()
+                self.tablero_vacio()
+                self.colocar("a1" if color == "blanco" else "h2", "K")
+                self.colocar("h7" if color == "blanco" else "a8", "k")
+                self.colocar(origen, peon)
+                self.colocar(destino, capturada)
+                self.tablero.turno = color
+                self.assertTrue(self.tablero.mover_pieza(origen, destino, "C"))
+                fila, col = self.tablero.convertir_coordenadas(destino)
+                self.assertEqual(self.tablero.tablero[fila][col], "C" if color == "blanco" else "c")
+
+    def test_coronacion_invalida_no_altera_el_tablero_ni_el_turno(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"a1": "K", "h7": "k", "b7": "P"}.items():
+            self.colocar(casilla, pieza)
+        estado = [fila[:] for fila in self.tablero.tablero]
+        for eleccion in ("K", "P", "", "reina", 123):
+            with self.subTest(eleccion=eleccion):
+                salida = io.StringIO()
+                with contextlib.redirect_stdout(salida):
+                    self.assertFalse(self.tablero.mover_pieza("b7", "b8", eleccion))
+                self.assertIn("Error", salida.getvalue())
+                self.assertEqual(self.tablero.tablero, estado)
+                self.assertEqual(self.tablero.turno, "blanco")
+        self.assertTrue(self.tablero.mover_pieza("b7", "b8", "T"))
+
+    def test_no_se_puede_elegir_coronacion_en_otro_movimiento(self):
+        estado = [fila[:] for fila in self.tablero.tablero]
+        self.assertFalse(self.tablero.mover_pieza("e2", "e4", "Q"))
+        self.assertEqual(self.tablero.tablero, estado)
+        self.assertEqual(self.tablero.turno, "blanco")
+
+    def test_coronacion_no_puede_dejar_al_rey_en_jaque(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"a7": "K", "b7": "P", "h7": "t", "h8": "k"}.items():
+            self.colocar(casilla, pieza)
+        estado = [fila[:] for fila in self.tablero.tablero]
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            self.assertFalse(self.tablero.mover_pieza("b7", "b8", "C"))
+        self.assertIn("rey en jaque", salida.getvalue())
+        self.assertNotIn("coronado", salida.getvalue())
+        self.assertEqual(self.tablero.tablero, estado)
+        self.assertEqual(self.tablero.turno, "blanco")
+
+    def test_coronacion_puede_dar_jaque_mate(self):
+        self.tablero_vacio()
+        for casilla, pieza in {"f7": "K", "g7": "P", "f5": "C", "h7": "k"}.items():
+            self.colocar(casilla, pieza)
+        self.assertFalse(self.tablero.detectar_jaque("negro"))
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida):
+            self.assertTrue(self.tablero.mover_pieza("g7", "g8"))
+        self.assertIn("JAQUE MATE", salida.getvalue())
+        self.assertTrue(self.tablero.partida_terminada)
+        self.assertEqual(self.tablero.tablero[0][6], "Q")
+
+    def test_jaque_usa_la_pieza_elegida_al_coronar(self):
+        for eleccion, hay_jaque in [("C", True), ("Q", False)]:
+            with self.subTest(eleccion=eleccion):
+                self.tablero = Tablero()
+                self.tablero_vacio()
+                for casilla, pieza in {"a1": "K", "b7": "P", "d7": "k"}.items():
+                    self.colocar(casilla, pieza)
+                salida = io.StringIO()
+                with contextlib.redirect_stdout(salida):
+                    self.assertTrue(self.tablero.mover_pieza("b7", "b8", eleccion))
+                self.assertEqual(self.tablero.detectar_jaque("negro"), hay_jaque)
+                self.assertEqual("¡JAQUE!" in salida.getvalue(), hay_jaque)
+
 
 if __name__ == "__main__":
     unittest.main()
