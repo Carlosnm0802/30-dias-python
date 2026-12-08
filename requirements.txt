@@ -1,1 +1,3 @@
 autocorrect
+PyQt5
+qrcode[pil]
