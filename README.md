@@ -59,3 +59,56 @@ Judlup.
 [@TryCatch.tv](https://www.tiktok.com/@trycatch.tv)
 
 [Linktr.ee](https://linktr.ee/trycatch.tv)
+
+# 🐍 30 días de Python: 7 retos completados
+
+Python practice repo where I built one small project per challenge, working the way a real team does: **one branch per challenge, pull requests and prefixed commits** (`feat:`, `fix:`).
+
+> **Status: closed.** I completed challenges 1–7 and stopped here on purpose to focus on a data portfolio project (ETL → PostgreSQL → dashboard). The rest of the original list was smaller exercises that wouldn't add new skills.
+
+---
+
+## ⭐ Highlight: Challenge 6, chess
+
+The most complete program in the repo. It started as a simple board and **grew step by step**, adding one capability at a time on top of what already worked:
+
+- Board representation and piece movement
+- Move validation per piece <!-- [completar: check, checkmate, castling, en passant, promotion... keep only what it really does] -->
+- **~800 lines of automated tests** to make sure each new feature didn't break the previous ones
+
+**What I learned:** designing a program that grows without turning into a mess, and using tests as a safety net to keep adding features with confidence.
+
+📂 [`reto-06/`](./reto-06)
+
+---
+
+## 📋 All challenges
+
+| # | Project | What I learned |
+|---|---|---|
+| 01 | [completar] | [completar] |
+| 02 | [completar] | [completar] |
+| 03 | [completar] | [completar] |
+| 04 | [completar] | [completar] |
+| 05 | [completar] | [completar] |
+| 06 | **Chess** ⭐ | Incremental design + automated testing (~800 lines of tests) |
+| 07 | [completar] | [completar] |
+
+---
+
+## ▶️ How to run
+
+All challenges run the same way:
+
+```bash
+git clone https://github.com/Carlosnm0802/30-dias-python.git
+cd 30-dias-python
+pip install -r requirements.txt
+python reto-06/main.py   # change the folder (and file name, if different) for each challenge
+```
+
+---
+
+## 🙏 Credits
+
+Challenge list based on the community repo *"30 días de proyectos en Python"*. The code in each folder is my own.
